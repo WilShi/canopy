@@ -1,0 +1,25 @@
+[package]
+name = "canopy-cli"
+description = "Canopy command line: talk to your Mac, or let another agent drive it over MCP"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "canopy"
+path = "src/main.rs"
+
+[dependencies]
+canopy-core.workspace = true
+canopy-platform.workspace = true
+canopy-mcp.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+toml.workspace = true
+base64.workspace = true

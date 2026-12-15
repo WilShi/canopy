@@ -1,0 +1,20 @@
+[package]
+name = "canopy-platform"
+description = "macOS perception (screen capture, accessibility) and input synthesis for Canopy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+canopy-core.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+base64.workspace = true
+sha2.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+enigo = "0.3"

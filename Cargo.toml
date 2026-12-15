@@ -1,0 +1,37 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/canopy-core",
+    "crates/canopy-platform",
+    "crates/canopy-mcp",
+    "crates/canopy-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"
+license = "MIT"
+repository = "https://github.com/WilShi/canopy"
+homepage = "https://github.com/WilShi/canopy"
+authors = ["WilShi"]
+
+[workspace.dependencies]
+canopy-core = { path = "crates/canopy-core" }
+canopy-platform = { path = "crates/canopy-platform" }
+canopy-mcp = { path = "crates/canopy-mcp" }
+anyhow = "1.0"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+clap = { version = "4", features = ["derive"] }
+base64 = "0.22"
+sha2 = "0.10"
+chrono = { version = "0.4", features = ["clock"] }
+ureq = { version = "2", features = ["json"] }
+dirs = "5"
+
+[profile.release]
+lto = "thin"
+strip = true
