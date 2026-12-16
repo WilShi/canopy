@@ -504,3 +504,17 @@ CI: [run 49810313430](https://github.com/WilShi/canopy/actions/runs/49810313430)
 
 Timing note: the machine was under heavy load (load average ~40–46) during this pass, so the
 absolute ms numbers are noisy; relative comparisons (jpeg vs png, 720 vs 1024 token math) hold.
+
+
+---
+
+## 18. Bar corner halo fix (0.7.1)
+
+Symptom: on a light background a faint grey **rectangular** halo showed outside the bar's rounded
+card. Cause: the borderless NSPanel had `hasShadow = YES` (a rectangular window shadow for a
+transparent window) and the CSS `box-shadow` was clipped at the 560 px window edge.
+
+Fix: `panel.hasShadow = NO`; `#root` has 26/26/22 px padding and the window is 612 px wide, so the
+card's own rounded CSS shadow fits inside the window. Verified on the light Settings window:
+window-corner pixels equal the page background (250), no straight step at the window edge, shadow
+follows the border radius.

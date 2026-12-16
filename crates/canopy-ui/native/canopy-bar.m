@@ -159,30 +159,32 @@ static NSImage *canopyMark(CGFloat size, BOOL template) {
     [ucc addScriptMessageHandler:self name:@"canopy"];
     cfg.userContentController = ucc;
 
-    self.web = [[BarWebView alloc] initWithFrame:NSMakeRect(0, 0, 560, 56) configuration:cfg];
+    self.web = [[BarWebView alloc] initWithFrame:NSMakeRect(0, 0, 612, 104) configuration:cfg];
     self.web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     self.web.navigationDelegate = self;
     @try { [self.web setValue:@NO forKey:@"drawsBackground"]; } @catch (NSException *e) {}
     self.web.underPageBackgroundColor = [NSColor clearColor];
 
-    self.panel = [[BarPanel alloc] initWithContentRect:NSMakeRect(0, 0, 560, 56)
+    self.panel = [[BarPanel alloc] initWithContentRect:NSMakeRect(0, 0, 612, 104)
                                               styleMask:NSWindowStyleMaskBorderless
                                                 backing:NSBackingStoreBuffered
                                                   defer:NO];
     self.panel.level = NSFloatingWindowLevel;
     self.panel.opaque = NO;
     self.panel.backgroundColor = [NSColor clearColor];
-    self.panel.hasShadow = YES;
+    // No NSWindow shadow: for a transparent borderless window it is a rectangular
+    // halo. The card's own CSS shadow (inside the padding) follows the rounded shape.
+    self.panel.hasShadow = NO;
     self.panel.hidesOnDeactivate = NO;
     self.panel.movableByWindowBackground = YES;
     self.panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
     self.panel.contentView = self.web;
 
     NSRect vf = NSScreen.mainScreen.visibleFrame;
-    CGFloat w = 560.0, h = 56.0;
+    CGFloat w = 612.0, h = 104.0;
     CGFloat x = NSMidX(vf) - w / 2.0;
     CGFloat y = vf.origin.y + 24.0;
-    self.bottomY = y;
+    self.bottomY = y - 22.0;   // #root has 22px bottom padding: keep the card's bottom edge at +24
     [self.panel setFrame:NSMakeRect(x, y, w, h) display:NO];
 
     NSString *urlStr = @"http://127.0.0.1:8795/bar";
