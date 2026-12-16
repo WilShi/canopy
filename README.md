@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-44%20offline-informational.svg)](#verification)
+[![Tests](https://img.shields.io/badge/tests-49%20offline-informational.svg)](#verification)
 
 **Screenshot → plan → act → screenshot**, in a loop. Simple commands never touch a model. Risky actions go through a deterministic gate. Everything streams, so the first click fires while the model is still writing the second command.
 
@@ -19,11 +19,13 @@
 
 ## Contents
 
-- [What it is](#what-it-is) · [Why another one?](#why-another-one) · [Screenshots](#screenshots) ·
+- [What it is](#what-it-is) · [Why another one?](#why-another-one) · [Screenshots](#screenshots) · [The window](#the-window-canopy-ui) ·
   [Quick start](#quick-start) · [Commands](#commands) · [The command language](#the-command-language) ·
   [How it works](#how-it-works) · [Safety](#safety) · [MCP](#mcp-let-another-agent-drive-canopy) ·
   [Verification](#verification) · [Limitations](#limitations) · [Roadmap](#roadmap) ·
   [Development](#development) · [FAQ](#faq) · [Credits](#credits) · [License](#license)
+
+> **New in 0.2.0** — the compact floating bar: `canopy ui` docks a 560 pt Skydive-style bar at the bottom of your screen. [See it →](#the-window-canopy-ui)
 
 ## What it is
 
@@ -35,7 +37,7 @@ Canopy lets a model **look at your screen and use your Mac**, while you watch:
 - **It loops**: after each round a fresh screenshot is compared with the old one; `SCREEN CHANGED` / `SCREEN UNCHANGED` go back into the prompt.
 - **It stops**: on `done`, `fail`, `max_steps`, cancellation, or when you refuse a risky action.
 
-Everything is one Rust binary. No Electron app, no Python venv, no Swift target. It is a CLI first and a **stdio MCP server** second — so any agent (DeepSeek Harness, Claude Code, Codex, Cursor…) can call it.
+Everything is one Rust binary. No Electron app, no Python venv, no Swift target. It has three faces: a CLI, a **desktop window** (`canopy ui`), and a **stdio MCP server** — so you can type a goal, watch the screen, and let any agent (DeepSeek Harness, Claude Code, Codex, Cursor…) call it.
 
 ## Why another one?
 
@@ -73,6 +75,54 @@ None of these screenshots contain personal data: the terminal images are rendere
 sanitised text, and the sandbox page is a local file. The real-desktop testing also used a
 fresh Chrome profile with an app window at (0,0) — see [docs/verification.md](docs/verification.md).
 
+## The window: `canopy ui`
+
+`canopy ui` is the small, Skydive-style surface: a **560 pt wide floating bar** docked at the
+bottom centre of the screen — no dashboard, no browser tab, no window chrome. It stays out of
+your way until you call it.
+
+![Canopy bar — idle](docs/assets/bar-idle.png)
+
+```bash
+canopy ui              # local server + the floating bar (⌃⌥Space shows/hides it)
+canopy ui --no-open    # serve only; print the URL
+canopy ui --dashboard  # the full-page dashboard in a Chrome app window (optional)
+```
+
+![Canopy bar — needs your OK](docs/assets/bar-confirm.png)
+
+- **Type a goal, press ↵.** The bar stays one line while it works and shows the current step
+  and last action; `■` stops it. A `▾` button unfolds a small watch pane (screenshot + feed)
+  inside the bar — it only grows when you ask.
+- **A risky action stops at the bar.** The bar grows an amber strip with the exact command,
+  its risk and **Deny** / **Approve**. Nothing happens until you click. `Esc` denies, `⌘↵` approves.
+- **⌃⌥Space** shows or hides the bar from anywhere; the 🌿 menu-bar item does the same (and quits).
+- The bar is a borderless, always-on-top AppKit panel (does not steal focus, drag it by its
+  background). It resizes itself to its content and remembers its bottom edge.
+- The safety level is the one you launched with: `--policy review` (default), `auto` or `dry_run`
+  (e.g. `canopy ui --policy auto`).
+- When the bar is not built, `canopy ui` falls back to the dashboard page; build the native
+  helper with `bash scripts/build_bar.sh` (uses `clang`, no Swift toolchain needed).
+
+The optional dashboard (`canopy ui --dashboard`) is the big page described in [docs/ui.md](docs/ui.md):
+
+![Canopy dashboard](docs/assets/ui-done.png)
+
+### How it works
+
+`canopy ui` starts the localhost HTTP server (same API as the dashboard: `/api/state`,
+`/api/run`, `/api/confirm`, `/api/stop`, `/api/screen.jpg`) and spawns `canopy-bar` with the
+URL. The bar is a ~76 KB Objective-C binary: an `NSPanel` + `WKWebView` pointing at `/bar`, a
+single embedded HTML page (no external assets, `127.0.0.1` only).
+
+```
+canopy ui
+  ├─ UiState (Arc<Mutex>) ── tasks, events, screen snapshot, ConfirmSlot, CancelFlag
+  ├─ tiny_http on 127.0.0.1:random ── /bar, / (dashboard), /api/*
+  └─ canopy-bar http://127.0.0.1:PORT/bar  ── 560pt NSPanel + WKWebView, ⌃⌥Space hotkey
+```
+
+## Quick start
 ## Quick start
 
 Requirements: macOS 14+, Rust **1.78+**, Xcode Command Line Tools. The engine and the MCP
@@ -108,6 +158,8 @@ export CANOPY_BASE_URL=https://api.openai.com/v1  # or DashScope / OpenRouter / 
 ./target/release/canopy run "open Calendar and check whether I have a meeting at 3pm"
 ```
 
+Prefer a small floating bar? `./target/release/canopy ui` (build it first: `bash scripts/build_bar.sh`).
+
 Install on your PATH with `cargo install --path crates/canopy-cli`.
 A prebuilt macOS arm64 tarball is on the [releases page](https://github.com/WilShi/canopy/releases).
 
@@ -124,6 +176,7 @@ A prebuilt macOS arm64 tarball is on the [releases page](https://github.com/WilS
 | `canopy act "click 120 240" "key enter"` | Run explicit command lines through the gate |
 | `canopy talk` | Voice loop: record → Whisper-compatible transcription → run |
 | `canopy mcp` | MCP server on stdin/stdout |
+| `canopy ui` | Compact floating bar: goal input, one-line progress, confirmations (`--dashboard` for the big page) |
 | `canopy doctor` | Permissions and environment check |
 | `canopy config [--init]` | Print effective config (key redacted) / write a starter file |
 | `canopy demo` | Offline scripted transcript (no network, no screen) |
@@ -172,14 +225,15 @@ goal → IntentRouter (no model, no screenshot) ──hit──▶ gate → act
    new screenshot → changed? → next round … until done | fail | max_steps
 ```
 
-Four crates:
+Five crates:
 
 | Crate | Role |
 |---|---|
 | `canopy-core` | command grammar, policy gate, intent router, prompt builder, SSE client, engine. **No platform code.** |
 | `canopy-platform` | macOS: `screencapture`+`sips`, `enigo` (CGEvent) for input, JXA for screen metrics / frontmost app, `say`. Stub elsewhere. |
 | `canopy-mcp` | stdio MCP server, task records, confirmation queue |
-| `canopy-cli` | the `canopy` binary: config, terminal approver, voice loop |
+| `canopy-cli` | the `canopy` binary: config, terminal approver, voice loop, UI launcher |
+| `canopy-ui` | desktop UI: localhost HTTP server + embedded single-page app + task state |
 
 More detail — prompt contract, streaming splitter, state machine: [docs/architecture.md](docs/architecture.md).
 
@@ -254,7 +308,7 @@ All claims in this README were exercised on 2026-12-16; the full report is
 
 | Check | Result |
 |---|---|
-| `cargo test --workspace` — 31 core + 4 SSE-loop + 6 MCP + 3 key-combo | **44 / 44 pass** |
+| `cargo test --workspace` — 31 core + 4 SSE-loop + 6 MCP + 3 key-combo + 5 UI-state | **49 / 49 pass** |
 | `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` | clean |
 | Real macOS input against the sandbox page — click, double-click, right-click, CJK typing, Enter, scroll, drag | **8 / 8 pass** |
 | `open_url` / `open_app` / `wait` | pass |
@@ -263,6 +317,7 @@ All claims in this README were exercised on 2026-12-16; the full report is
 | Vision loop, `qwen4-max`: click 3/3, type+submit 3/3 | **6 / 6** |
 | Vision loop, `qwen3-vl-plus`: click passed once, type+submit failed twice on the same wrong coordinate | **1 / 3** — honest note below |
 | MCP: initialize / tools/list / act / background task / confirm flow / doctor | pass |
+| UI (`canopy ui` bar + dashboard): /api/state, /api/run, confirm approve/deny, /api/stop; screenshots from real runs | pass |
 | Error paths: missing key, bad key, empty goal, step exhaustion (exit 1 / 2) | pass |
 | GitHub Actions ubuntu-latest + macos-latest: build, clippy, test | pass (both) |
 | `canopy talk` voice loop | **not exercised** |
@@ -283,7 +338,7 @@ python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
 
 - **macOS only.** The platform layer is macOS; the core engine, CLI parsing and MCP server build anywhere.
 - **No continuous video, no realtime audio.** Public model APIs don't offer that channel; a screenshot per round is the honest ceiling.
-- **No overlay window** (no "about to click here" annotation), no menu-bar app.
+- **The interface is a small floating bar** (AppKit panel + WKWebView) plus an optional localhost dashboard — not a full macOS app. No click annotations/overlay outside the bar yet.
 - **Voice is cloud Whisper**, not local; requires ffmpeg and microphone permission. `canopy talk` is experimental and was not verified in this round.
 - **Accessibility summary is shallow** (window title) and off by default (`--ax`).
 - No global hotkey yet: cancellation is checked between steps.
@@ -303,8 +358,9 @@ python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
 ```bash
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
-cargo test --workspace          # 44 tests, no network, no screen
+cargo test --workspace          # 49 tests, no network, no screen
 python3 scripts/sandbox/e2e.py  # real macOS input E2E (Chrome required)
+bash scripts/build_bar.sh        # build the native floating bar (needs clang)
 ```
 
 ```
@@ -312,8 +368,10 @@ crates/canopy-core/      grammar · gate · router · prompt · llm client · en
 crates/canopy-platform/  macOS capture, input, JXA, doctor
 crates/canopy-mcp/       stdio JSON-RPC server
 crates/canopy-cli/       the canopy binary
+crates/canopy-ui/        desktop UI: localhost server + embedded page + state
+crates/canopy-ui/native/ canopy-bar.m — the AppKit floating bar (560 pt NSPanel + WKWebView)
 scripts/sandbox/         local page + server + E2E driver
-docs/                    architecture.md · design-notes.md · verification.md · assets/
+docs/                    architecture.md · design-notes.md · verification.md · ui.md · assets/
 ```
 
 The integration test [crates/canopy-core/tests/streaming_loop.rs](crates/canopy-core/tests/streaming_loop.rs)

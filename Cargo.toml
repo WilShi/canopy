@@ -5,10 +5,11 @@ members = [
     "crates/canopy-platform",
     "crates/canopy-mcp",
     "crates/canopy-cli",
+    "crates/canopy-ui",
 ]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.78"
 license = "MIT"
@@ -20,6 +21,7 @@ authors = ["WilShi"]
 canopy-core = { path = "crates/canopy-core" }
 canopy-platform = { path = "crates/canopy-platform" }
 canopy-mcp = { path = "crates/canopy-mcp" }
+canopy-ui = { path = "crates/canopy-ui" }
 anyhow = "1.0"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }

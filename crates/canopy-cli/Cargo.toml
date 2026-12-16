@@ -16,6 +16,7 @@ path = "src/main.rs"
 canopy-core.workspace = true
 canopy-platform.workspace = true
 canopy-mcp.workspace = true
+canopy-ui.workspace = true
 clap.workspace = true
 anyhow.workspace = true
 serde.workspace = true

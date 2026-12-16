@@ -83,6 +83,18 @@ enum Cmd {
     },
     /// Start the MCP server on stdin/stdout.
     Mcp,
+    /// Open the desktop UI: live screen, activity feed, confirmations.
+    Ui {
+        /// Port for the local UI server (0 = pick a free port).
+        #[arg(long, default_value_t = 0)]
+        port: u16,
+        /// Do not open a browser window; just print the URL and serve.
+        #[arg(long)]
+        no_open: bool,
+        /// Open the full dashboard window instead of the compact floating bar.
+        #[arg(long)]
+        dashboard: bool,
+    },
     /// Check permissions and environment.
     Doctor,
     /// Print the effective configuration (API key redacted).
@@ -128,6 +140,11 @@ fn main() {
         Cmd::Act { commands } => cmd_act(&cfg, commands),
         Cmd::Talk { seconds, once } => cmd_talk(&cfg, *seconds, *once),
         Cmd::Mcp => cmd_mcp(&cfg),
+        Cmd::Ui {
+            port,
+            no_open,
+            dashboard,
+        } => cmd_ui(&cfg, *port, *no_open, *dashboard),
         Cmd::Doctor => cmd_doctor(&cfg),
         Cmd::Config { init } => cmd_config(&cfg, *init),
         Cmd::Demo => cmd_demo(&cfg),
@@ -269,6 +286,9 @@ fn cmd_observe(cfg: &Config, out: Option<&str>, as_json: bool) -> Result<()> {
 
 fn cmd_act(cfg: &Config, commands: &[String]) -> Result<()> {
     let platform = platform_for(cfg);
+    // Take one look first: this both fails fast if Screen Recording is missing
+    // and sets the screenshot->display-point scale that the coordinates use.
+    let _ = platform.observe(cfg.screenshot_width);
     let mode = PolicyMode::parse(&cfg.policy).unwrap_or_default();
     let gate = Gate::new(mode).with_extra(cfg.extra_risky_phrases.clone());
     let approver = TerminalApprover;
@@ -409,6 +429,96 @@ fn cmd_talk(cfg: &Config, seconds: u32, once: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn cmd_ui(cfg: &Config, port: u16, no_open: bool, dashboard: bool) -> Result<()> {
+    let platform: Arc<dyn Platform> = Arc::new(platform_for(cfg));
+    let state = canopy_ui::UiState::new(cfg.clone(), platform);
+    // One look at the screen so the window opens with a live preview.
+    let _ = state.observe_now();
+
+    canopy_ui::serve(state, port, move |actual| {
+        eprintln!("canopy ui · http://127.0.0.1:{actual}/");
+        eprintln!("press Ctrl-C to stop the server · ⌃⌥Space toggles the bar");
+        if no_open {
+            return;
+        }
+        if dashboard {
+            open_ui_window(actual);
+        } else if !open_bar_window(actual) {
+            eprintln!("canopy-bar not found — build it with: bash scripts/build_bar.sh");
+            eprintln!("falling back to the dashboard window");
+            open_ui_window(actual);
+        }
+    })?;
+    Ok(())
+}
+
+/// Spawn the compact, native floating bar (AppKit + WKWebView helper) on the
+/// given port. Returns false when the helper binary has not been built.
+fn open_bar_window(port: u16) -> bool {
+    let url = format!("http://127.0.0.1:{port}/bar");
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+    if let Ok(p) = std::env::var("CANOPY_BAR_BIN") {
+        candidates.push(p.into());
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("canopy-bar"));
+            candidates.push(dir.join("../Resources/canopy-bar"));
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join("target/release/canopy-bar"));
+    }
+    for c in candidates {
+        if c.is_file() && std::process::Command::new(&c).arg(&url).spawn().is_ok() {
+            return true;
+        }
+    }
+    false
+}
+
+/// Open the UI in a Chrome app window (no address bar), or the default browser.
+fn open_ui_window(port: u16) {
+    let url = format!("http://127.0.0.1:{port}/");
+    let chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+    if std::path::Path::new(chrome).exists() {
+        let cfg_path = Config::config_path();
+        let dir = cfg_path
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(std::env::temp_dir);
+        let profile = dir.join("ui-profile");
+        let _ = std::fs::create_dir_all(&profile);
+        if let Ok(child) = std::process::Command::new(chrome)
+            .arg(format!("--app={url}"))
+            .arg(format!("--user-data-dir={}", profile.display()))
+            .arg("--window-size=1280,860")
+            .arg("--window-position=95,28")
+            .args([
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-features=Translate,TranslateUI",
+            ])
+            .spawn()
+        {
+            // A Chrome launched from a terminal often opens behind the terminal.
+            // Bring its window forward once it has had time to create it.
+            let pid = child.id();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(1800));
+                let script = format!(
+                    "ObjC.import('AppKit'); var a=$.NSRunningApplication.runningApplicationWithProcessIdentifier({pid}); if (a) a.activateWithOptions(2);"
+                );
+                let _ = std::process::Command::new("/usr/bin/osascript")
+                    .args(["-l", "JavaScript", "-e", &script])
+                    .status();
+            });
+        }
+    } else {
+        let _ = std::process::Command::new("open").arg(&url).spawn();
+    }
 }
 
 fn cmd_mcp(cfg: &Config) -> Result<()> {

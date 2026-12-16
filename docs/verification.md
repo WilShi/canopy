@@ -6,6 +6,9 @@
 
 Every line marked **PASS** below was run on that machine on that date. Nothing here is a projection.
 
+> **0.2.0 note:** this report documents the 0.1.1 build. 0.2.0 adds the `canopy ui` window, 5
+> canopy-ui state tests (total 49) and the UI smoke test in §10. See [ui.md](ui.md) for the window.
+
 ---
 
 ## At a glance
@@ -13,7 +16,7 @@ Every line marked **PASS** below was run on that machine on that date. Nothing h
 | Area | What was checked | Result |
 |---|---|---|
 | Build & lint | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` | **pass** |
-| Unit + integration | `cargo test --workspace` | **44 pass / 0 fail** |
+| Unit + integration | `cargo test --workspace` | **44 pass / 0 fail** (49 after the 0.2.0 UI tests) |
 | Real macOS input (sandbox page) | click, double-click, right-click, unicode typing, Enter submit, scroll, drag | **8 / 8** |
 | Screen capture | `canopy observe` — 1440×936 JPEG, frontmost app, fingerprint | **265–380 ms** per look |
 | Fast path (no model) | `canopy run "scroll down"` | **0.20 s**, 0 screenshots, 0 model calls |
@@ -274,3 +277,28 @@ export CANOPY_BASE_URL=...
 export CANOPY_MODEL=qwen4-max
 canopy --policy auto --max-steps 6 run --show-stream "Type hello canopy into the text field and submit."
 ```
+
+
+---
+
+## 10. UI (added in 0.2.0)
+
+`canopy ui` (the compact floating bar) and `canopy ui --dashboard` (the big page) were
+smoke-tested on the same machine, same sandbox page.
+
+| Check | Result |
+|---|---|
+| `canopy ui` starts the localhost server and spawns `canopy-bar` (560 pt, borderless, bottom-centre) | pass |
+| Bar stays above Chrome after switching apps — `hidesOnDeactivate` bug found, fixed, re-tested | pass |
+| Real CGEvent typing "scroll down" + Enter inside the bar → fast path, bar shows `✓ DONE` | pass |
+| Risky goal → bar grows the amber strip with command, risk, Deny / Approve | pass |
+| CGEvent click on **Approve** → state back to running, `confirm approved`, step 2 | pass |
+| ⌃⌥Space global hotkey hides the bar and shows it again | pass |
+| `POST /api/stop` → `cancelled` | pass |
+| Dashboard (`--dashboard`): /api/state, /api/run, /api/confirm, /api/stop | pass |
+| `canopy act` now observes first so screenshot-pixel coordinates map correctly | pass (found while clicking the bar) |
+| `docs/assets/bar-{idle,done,confirm}.png`, `ui-{idle,done,confirm}.png` | from real runs |
+| `cargo test --workspace` after UI | **49 pass** (31 core + 4 SSE + 6 MCP + 3 key-combo + 5 UI-state) |
+
+Not separately exercised: the ▾ watch pane by real mouse click (rendering checked), the ⌘↵
+keyboard-approve shortcut.

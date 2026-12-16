@@ -1,6 +1,6 @@
 # Architecture
 
-Canopy is four small crates and one loop.
+Canopy is five small crates and one loop.
 
 ```
                     ┌──────────────────────────────────────────┐
@@ -20,9 +20,11 @@ Canopy is four small crates and one loop.
                        │  sips, enigo   │  │  confirm queue   │
                        │  JXA, say      │  └──────────────────┘
                        └────────────────┘
-                       ┌────────────────┐
-                       │ canopy-cli     │  run / observe / act / talk
-                       └────────────────┘
+                       ┌────────────────┐  ┌───────────────────────────┐
+                       │ canopy-cli     │  │ canopy-ui                 │
+                       │ run / observe  │  │ localhost HTTP + embedded │
+                       │ act / talk ... │  │ page · live screen · feed │
+                       └────────────────┘  └───────────────────────────┘
 ```
 
 ## The loop in detail
@@ -61,7 +63,11 @@ Canopy is four small crates and one loop.
   `say`, plus CGEvent through `enigo`. No daemon, no Swift build target.
 - `canopy-mcp` is transport + task bookkeeping. Each `canopy_run_task` spawns
   one thread, one `Engine`, and stores its log in `TaskRecord`.
-- `canopy-cli` is wiring: config precedence, `TerminalApprover`, voice loop.
+- `canopy-cli` is wiring: config precedence, `TerminalApprover`, voice loop, `ui` launcher.
+- `canopy-ui` is the window: a localhost HTTP server + the embedded `/` dashboard page and
+  `/bar` compact page, with task/event state for the feed; `UiPlatform` wraps the platform to
+  remember the last screenshot. `canopy-ui/native/canopy-bar.m` is the small AppKit panel
+  (NSPanel + WKWebView) that hosts `/bar` by default.
 
 ## Why not video, why not realtime audio?
 
@@ -91,4 +97,5 @@ from a terminal or any MCP client.
   line recovery, review-mode denial, fast-path bypass
 - 6 MCP tests (initialize, tools/list, notifications, errors, act, refusal)
 - 3 key-combo tests
+- 5 UI-state tests in `canopy-ui` (snapshot shape, task lifecycle on a null platform)
 - All offline: no real model, no real screen, no network.

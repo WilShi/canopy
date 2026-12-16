@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="color-scheme" content="dark">
+<title>Canopy</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8C%BF%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --mono: "SF Mono", ui-monospace, Menlo, Monaco, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    background: #070b12;
+    color: #e8eef7;
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  .app { position: relative; height: 100vh; display: flex; flex-direction: column; }
+  .app::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(900px 480px at 8% -8%, rgba(52,211,153,.13), transparent 62%),
+      radial-gradient(760px 480px at 102% 0%, rgba(96,165,250,.13), transparent 62%);
+  }
+
+  /* ------ top bar ------ */
+  .topbar { height: 62px; flex: 0 0 62px; display: flex; align-items: center; gap: 16px; padding: 0 24px; position: relative; z-index: 2; }
+  .brand { display: flex; align-items: center; gap: 11px; }
+  .brand-mark { width: 32px; height: 32px; border-radius: 10px; background: linear-gradient(135deg,#0b3b2e,#0f766e); display: flex; align-items: center; justify-content: center; font-size: 17px; box-shadow: inset 0 0 0 1px rgba(52,211,153,.25); }
+  .brand-name { font-size: 18px; font-weight: 700; letter-spacing: -.2px; line-height: 1.1; }
+  .brand-sub { font-size: 10px; color: #64748b; letter-spacing: .1em; text-transform: uppercase; margin-top: 2px; }
+  .status { margin-left: auto; display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(148,163,184,.2); background: rgba(15,23,42,.6); font-size: 12.5px; font-weight: 600; color: #94a3b8; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
+  .status.running { color: #6ee7b7; border-color: rgba(52,211,153,.35); background: rgba(52,211,153,.08); }
+  .status.running .status-dot { background: #34d399; animation: pulse 1.2s ease-in-out infinite; }
+  .status.waiting_confirmation { color: #fcd34d; border-color: rgba(251,191,36,.4); background: rgba(251,191,36,.09); }
+  .status.waiting_confirmation .status-dot { background: #fbbf24; animation: pulse .9s ease-in-out infinite; }
+  .status.done { color: #6ee7b7; border-color: rgba(52,211,153,.3); }
+  .status.done .status-dot { background: #34d399; }
+  .status.failed { color: #fca5a5; border-color: rgba(248,113,113,.35); background: rgba(248,113,113,.08); }
+  .status.failed .status-dot { background: #f87171; }
+  .status.cancelled { color: #94a3b8; }
+  @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .4; transform: scale(.8); } }
+  .top-chips { display: flex; gap: 8px; }
+  .chip { display: flex; align-items: center; gap: 7px; font-size: 11.5px; border: 1px solid rgba(148,163,184,.18); border-radius: 8px; padding: 6px 10px; background: rgba(15,23,42,.55); color: #cbd5e1; }
+  .chip-key { font-size: 9px; letter-spacing: .12em; color: #5c6d82; font-weight: 700; }
+  .chip-val { font-family: var(--mono); font-size: 11px; }
+
+  /* ------ layout ------ */
+  .layout { flex: 1; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .9fr); gap: 16px; padding: 0 22px 20px; min-height: 0; position: relative; z-index: 1; }
+  .col-left, .col-right { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .card { background: rgba(13,20,34,.78); border: 1px solid rgba(148,163,184,.14); border-radius: 16px; padding: 16px 18px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+  .eyebrow { font-size: 10.5px; letter-spacing: .14em; font-weight: 700; color: #64748b; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .head-meta { font-size: 11.5px; color: #64748b; }
+  .hidden { display: none !important; }
+
+  /* ------ composer ------ */
+  .composer { flex: 0 0 auto; }
+  textarea#goal { display: block; width: 100%; margin-top: 10px; background: transparent; border: 0; outline: none; resize: none; color: #f1f5f9; font: inherit; font-size: 20px; line-height: 1.4; height: 56px; min-height: 56px; max-height: 120px; font-weight: 500; }
+  textarea#goal::placeholder { color: #475569; }
+  .sample-row { display: flex; align-items: center; gap: 7px; margin-top: 4px; flex-wrap: wrap; }
+  .sample-label { font-size: 10.5px; color: #64748b; letter-spacing: .08em; text-transform: uppercase; }
+  .sample { font-size: 12px; color: #8fa3bb; border: 1px solid rgba(148,163,184,.16); background: rgba(148,163,184,.06); border-radius: 999px; padding: 4px 10px; cursor: pointer; font-family: inherit; }
+  .sample:hover { color: #cbd5e1; border-color: rgba(52,211,153,.4); }
+  .composer-bar { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .seg { display: flex; border: 1px solid rgba(148,163,184,.18); border-radius: 9px; padding: 2px; background: rgba(2,6,16,.5); }
+  .seg-btn { border: 0; background: transparent; color: #8b9db4; font: inherit; font-size: 12px; padding: 5px 10px; border-radius: 7px; cursor: pointer; }
+  .seg-btn.on { background: rgba(52,211,153,.14); color: #6ee7b7; font-weight: 600; }
+  .spacer { flex: 1; }
+  .kbd-hint { font-size: 11px; color: #475569; }
+  .btn { font: inherit; cursor: pointer; border-radius: 9px; }
+  .btn.primary { background: #34d399; color: #04281c; font-weight: 700; border: 0; padding: 9px 18px; font-size: 13.5px; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.primary:disabled { opacity: .35; cursor: default; }
+  .btn.danger { background: rgba(248,113,113,.15); color: #fca5a5; border: 1px solid rgba(248,113,113,.35); padding: 8px 14px; font-size: 13px; }
+  .warnline { margin-top: 10px; font-size: 12px; color: #fcd34d; }
+
+  /* ------ confirm ------ */
+  .confirm { border-color: rgba(251,191,36,.45); background: linear-gradient(180deg, rgba(60,42,10,.8), rgba(20,16,10,.75)); }
+  .confirm-top { display: flex; align-items: center; gap: 8px; }
+  .badge { font-size: 10.5px; letter-spacing: .1em; font-weight: 700; color: #fbbf24; }
+  .risk { font-family: var(--mono); font-size: 10px; padding: 2px 7px; border-radius: 5px; background: rgba(251,191,36,.15); color: #fcd34d; text-transform: uppercase; letter-spacing: .06em; }
+  .confirm-command { font-family: var(--mono); font-size: 19px; color: #fff7d6; margin: 10px 0 4px; }
+  .confirm-reason { font-size: 12.5px; color: #b8a577; }
+  .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  .confirm-actions .btn.primary { padding: 7px 16px; font-size: 13px; }
+
+  /* ------ activity ------ */
+  .activity { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 8px; }
+  .feed { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; }
+  .feed::-webkit-scrollbar, .hist-list::-webkit-scrollbar { width: 8px; }
+  .feed::-webkit-scrollbar-thumb, .hist-list::-webkit-scrollbar-thumb { background: rgba(148,163,184,.2); border-radius: 4px; }
+  .goal-line { display: flex; gap: 8px; align-items: baseline; padding-bottom: 9px; border-bottom: 1px solid rgba(148,163,184,.1); margin-bottom: 8px; }
+  .goal-tag { font-size: 9.5px; letter-spacing: .12em; color: #34d399; font-weight: 700; }
+  .goal-text { font-size: 13.5px; color: #cbd5e1; }
+  .step-line { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 4px; }
+  .step-label { font-size: 10.5px; font-weight: 800; letter-spacing: .13em; color: #7dd3fc; }
+  .step-of { font-size: 10.5px; color: #475569; }
+  .act { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+  .chev { color: #34d399; font-size: 15px; width: 12px; }
+  .cmd { font-family: var(--mono); font-size: 13px; color: #dbeafe; }
+  .act-right { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 11px; color: #64748b; }
+  .act-status { color: #34d399; font-weight: 700; }
+  .act.err .act-status { color: #f87171; }
+  .act-ms { font-variant-numeric: tabular-nums; }
+  .act-detail { font-size: 11.5px; color: #5c6d82; padding-left: 20px; margin-top: -2px; }
+  .act.pending .act-status { color: #64748b; }
+  .obs { font-size: 11.5px; color: #64748b; display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+  .obs-ico { color: #38bdf8; }
+  .obs-sep { color: #334155; }
+  .obs .chg { color: #7dd3fc; }
+  .verdict { display: flex; gap: 10px; align-items: flex-start; border-radius: 10px; padding: 9px 12px; margin-top: 8px; }
+  .verdict.ok { background: rgba(52,211,153,.09); border: 1px solid rgba(52,211,153,.25); }
+  .verdict.err { background: rgba(248,113,113,.09); border: 1px solid rgba(248,113,113,.25); }
+  .v-ico { font-size: 15px; line-height: 1.4; color: #34d399; }
+  .verdict.err .v-ico { color: #f87171; }
+  .v-text { font-size: 13px; color: #d1fae5; white-space: pre-wrap; word-break: break-word; }
+  .verdict.err .v-text { color: #fecaca; }
+  .v-sub { font-size: 11px; color: #64748b; margin-top: 2px; }
+  .route { display: flex; gap: 7px; align-items: center; font-size: 12px; color: #fbbf24; margin: 6px 0; }
+  .route code { font-family: var(--mono); color: #fde68a; font-size: 12px; }
+  .note { font-size: 11.5px; color: #64748b; padding: 2px 0; }
+  .invalid { font-size: 11.5px; color: #fca5a5; padding: 2px 0; }
+  .thinking { display: flex; align-items: center; gap: 5px; color: #64748b; font-size: 12px; padding: 12px 0 4px; }
+  .tdot { width: 5px; height: 5px; border-radius: 50%; background: #34d399; animation: pulse 1.1s ease-in-out infinite; }
+  .tdot:nth-child(2) { animation-delay: .15s; }
+  .tdot:nth-child(3) { animation-delay: .3s; }
+  .feed-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 300px; height: 100%; color: #64748b; padding: 20px; }
+  .feed-empty-mark { font-size: 30px; opacity: .85; }
+  .feed-empty h2 { margin: 8px 0 4px; font-size: 16px; color: #cbd5e1; font-weight: 600; }
+  .feed-empty p { margin: 0; max-width: 380px; font-size: 12.5px; line-height: 1.55; }
+  .howto { margin-top: 14px; display: flex; gap: 8px; align-items: center; font-size: 11px; color: #64748b; }
+  .howto b { color: #34d399; margin-right: 4px; }
+  .howto .arr { color: #334155; }
+
+  /* ------ right column ------ */
+  .screen-card { flex: 0 0 auto; }
+  .screen-frame { position: relative; border-radius: 10px; overflow: hidden; background: #060a12; border: 1px solid rgba(148,163,184,.12); aspect-ratio: 1440 / 936; }
+  #screenImg { width: 100%; height: 100%; object-fit: cover; display: block; visibility: hidden; }
+  .screen-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #475569; font-size: 12.5px; text-align: center; gap: 4px; }
+  .screen-empty small { font-size: 11px; color: #334155; }
+  .screen-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 7px; font-size: 11.5px; color: #64748b; }
+  #screenApp { color: #8fa3bb; font-weight: 600; }
+  .mini-btn { background: transparent; border: 1px solid rgba(148,163,184,.2); color: #8fa3bb; border-radius: 6px; font-size: 12px; padding: 1px 6px; cursor: pointer; margin-left: 4px; }
+  .marker { position: absolute; width: 36px; height: 36px; margin-left: -18px; margin-top: -18px; border: 2px solid #34d399; border-radius: 50%; box-shadow: 0 0 0 5px rgba(52,211,153,.15), 0 0 28px rgba(52,211,153,.55); pointer-events: none; }
+  .marker::after { content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; background: #34d399; border-radius: 50%; }
+  .stats { flex: 0 0 auto; }
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .stat-num { font-size: 21px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .stat-lab { font-size: 9.5px; letter-spacing: .14em; color: #64748b; font-weight: 700; margin-top: 1px; }
+  .stat-goal { margin-top: 10px; padding-top: 9px; border-top: 1px solid rgba(148,163,184,.1); font-size: 11.5px; color: #8fa3bb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .history { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .hist-list { overflow-y: auto; flex: 1; min-height: 0; }
+  .hist-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: transparent; border: 0; border-radius: 8px; padding: 6px 8px; color: #cbd5e1; font: inherit; font-size: 12.5px; cursor: pointer; }
+  .hist-row:hover { background: rgba(148,163,184,.08); }
+  .hist-row.sel { background: rgba(52,211,153,.08); }
+  .h-dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; background: #64748b; }
+  .h-dot.done { background: #34d399; }
+  .h-dot.running { background: #34d399; animation: pulse 1.2s infinite; }
+  .h-dot.waiting_confirmation { background: #fbbf24; }
+  .h-dot.failed { background: #f87171; }
+  .h-goal { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .h-meta { font-size: 10.5px; color: #64748b; flex: 0 0 auto; }
+  .hist-empty { font-size: 12px; color: #475569; padding: 8px 4px; }
+
+  .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #1e293b; border: 1px solid rgba(248,113,113,.4); color: #fecaca; padding: 8px 16px; border-radius: 9px; font-size: 12.5px; z-index: 20; }
+  .offline { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); background: #3b1e1e; border: 1px solid #7f1d1d; color: #fecaca; padding: 6px 14px; border-radius: 8px; font-size: 12px; z-index: 20; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">🌿</div>
+      <div>
+        <div class="brand-name">Canopy</div>
+        <div class="brand-sub">desktop agent · macOS</div>
+      </div>
+    </div>
+    <div id="statusPill" class="status idle"><span class="status-dot"></span><span id="statusLabel">Ready</span></div>
+    <div class="top-chips">
+      <div class="chip"><span class="chip-key">MODEL</span><span class="chip-val" id="modelChip">—</span></div>
+      <div class="chip"><span class="chip-key">POLICY</span><span class="chip-val" id="policyChip">review</span></div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="col-left">
+      <div class="card composer">
+        <div class="eyebrow">NEW MISSION</div>
+        <textarea id="goal" placeholder="Tell Canopy what to do on your Mac…" rows="1"></textarea>
+        <div class="sample-row" id="sampleRow">
+          <span class="sample-label">Try</span>
+          <button class="sample" data-goal="scroll down">scroll down</button>
+          <button class="sample" data-goal="open Safari">open Safari</button>
+          <button class="sample" data-goal="open github.com">open github.com</button>
+          <button class="sample" data-goal="向下滚动">向下滚动</button>
+        </div>
+        <div class="composer-bar">
+          <div class="seg" id="policySeg">
+            <button class="seg-btn on" data-policy="review" title="Ask before risky actions">Review</button>
+            <button class="seg-btn" data-policy="auto" title="Run everything without asking">Auto</button>
+            <button class="seg-btn" data-policy="dry_run" title="Plan only — touch nothing">Dry run</button>
+          </div>
+          <span class="spacer"></span>
+          <span class="kbd-hint">⌘↵ run</span>
+          <button id="stopBtn" class="btn danger hidden">Stop</button>
+          <button id="runBtn" class="btn primary">Run</button>
+        </div>
+        <div id="keyWarn" class="warnline hidden">No API key detected — export CANOPY_API_KEY (or set model.api_key in config.toml).</div>
+      </div>
+
+      <div id="confirmCard" class="card confirm hidden">
+        <div class="confirm-top">
+          <span class="badge">⚠ NEEDS YOUR OK</span>
+          <span class="risk" id="confirmRisk">sensitive</span>
+          <span class="head-meta" id="confirmStep"></span>
+        </div>
+        <div class="confirm-command" id="confirmCommand"></div>
+        <div class="confirm-reason" id="confirmReason"></div>
+        <div class="confirm-actions">
+          <button id="denyBtn" class="btn danger">Deny</button>
+          <button id="approveBtn" class="btn primary">Approve</button>
+        </div>
+      </div>
+
+      <div class="card activity">
+        <div class="card-head">
+          <span class="eyebrow">ACTIVITY</span>
+          <span id="activityMeta" class="head-meta"></span>
+        </div>
+        <div id="feed" class="feed"></div>
+      </div>
+    </section>
+
+    <aside class="col-right">
+      <div class="card screen-card">
+        <div class="card-head">
+          <span class="eyebrow">LIVE SCREEN</span>
+          <span class="head-meta"><span id="screenMeta">—</span> <button id="refreshBtn" class="mini-btn" title="Take a screenshot">⟳</button></span>
+        </div>
+        <div class="screen-frame" id="screenFrame">
+          <img id="screenImg" alt="Current screen">
+          <div id="marker" class="marker hidden"></div>
+          <div id="screenEmpty" class="screen-empty">No screenshot yet<small>press ⟳ to look</small></div>
+        </div>
+        <div class="screen-foot"><span id="screenApp">—</span><span id="screenInfo">—</span></div>
+      </div>
+
+      <div class="card stats">
+        <div class="stats-grid">
+          <div class="stat"><div class="stat-num" id="statSteps">—</div><div class="stat-lab">STEP</div></div>
+          <div class="stat"><div class="stat-num" id="statActions">—</div><div class="stat-lab">ACTIONS</div></div>
+          <div class="stat"><div class="stat-num" id="statTime">—</div><div class="stat-lab">ELAPSED</div></div>
+        </div>
+        <div class="stat-goal" id="statGoal">No task yet</div>
+      </div>
+
+      <div class="card history">
+        <div class="card-head"><span class="eyebrow">RECENT</span><span id="histCount" class="head-meta"></span></div>
+        <div id="histList" class="hist-list"></div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<div id="offline" class="offline hidden">Connection lost — is canopy ui still running?</div>
+
+<script>
+'use strict';
+
+var S = null;
+var viewId = null;
+var prevCurrent = null;
+var policy = localStorage.getItem('canopy.policy') || 'review';
+var lastFeedKey = '';
+var lastHistKey = '';
+var shownScreenRev = -1;
+
+function $(id) { return document.getElementById(id); }
+
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, function (c) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c];
+  });
+}
+
+async function api(path, opts) {
+  var r = await fetch(path, opts);
+  var j = await r.json().catch(function () { return {}; });
+  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+
+function isBusy() { return !!S && (S.status === 'running' || S.status === 'waiting_confirmation'); }
+
+var toastTimer = null;
+function toast(msg) {
+  var t = $('toast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.classList.add('hidden'); }, 3200);
+}
+
+function fmtElapsed(ms) {
+  if (ms < 0) ms = 0;
+  if (ms < 60000) return (ms / 1000).toFixed(1) + 's';
+  var s = Math.floor(ms / 1000);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+/* ------------------------------ rendering ------------------------------ */
+
+function renderClock() {
+  // no-op placeholder
+}
+
+function renderPolicies() {
+  var btns = document.querySelectorAll('#policySeg .seg-btn');
+  for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('on', btns[i].dataset.policy === policy);
+  $('policyChip').textContent = policy;
+}
+
+function renderConfirm() {
+  var c = S.confirm;
+  var el = $('confirmCard');
+  if (!c) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  $('confirmCommand').textContent = c.command;
+  $('confirmRisk').textContent = c.risk;
+  $('confirmReason').textContent = c.reason || '';
+  $('confirmStep').textContent = c.step ? ('step ' + c.step) : '';
+}
+
+function verdict(kind, text, sub) {
+  return '<div class="verdict ' + kind + '"><div class="v-ico">' + (kind === 'ok' ? '✓' : '✗') + '</div>' +
+    '<div><div class="v-text">' + esc(text) + '</div><div class="v-sub">' + esc(sub) + '</div></div></div>';
+}
+
+function actionRow(cmd, ok, ms, detail) {
+  var h = '<div class="act ' + (ok ? 'ok' : 'err') + '">';
+  h += '<span class="chev">›</span><code class="cmd">' + esc(cmd) + '</code>';
+  h += '<span class="act-right"><span class="act-status">' + (ok ? '✓' : '✗') + '</span><span class="act-ms">' + Math.round(ms) + ' ms</span></span>';
+  h += '</div>';
+  if (detail && detail !== cmd) h += '<div class="act-detail">' + esc(detail) + '</div>';
+  return h;
+}
+
+function feedHtml(task) {
+  var h = '<div class="goal-line"><span class="goal-tag">GOAL</span><span class="goal-text">' + esc(task.goal) + '</span></div>';
+  var pending = null;
+  function flush() {
+    if (pending !== null) {
+      h += '<div class="act pending"><span class="chev">›</span><code class="cmd">' + esc(pending) + '</code><span class="act-status">…</span></div>';
+      pending = null;
+    }
+  }
+  for (var i = 0; i < task.events.length; i++) {
+    var e = task.events[i].ev;
+    switch (e.type) {
+      case 'step':
+        flush();
+        h += '<div class="step-line"><span class="step-label">STEP ' + e.index + '</span><span class="step-of">of ' + e.max + '</span></div>';
+        break;
+      case 'plan_line':
+        flush();
+        if (/^(done|fail)\b/.test(e.text)) break;
+        pending = e.text;
+        break;
+      case 'executed':
+        h += actionRow(e.command, e.ok, e.ms, e.detail);
+        pending = null;
+        break;
+      case 'observe':
+        flush();
+        h += '<div class="obs"><span class="obs-ico">◎</span><span>looked at ' + e.width + '×' + e.height + '</span><span class="obs-sep">·</span><span>' + esc(e.app || '?') + '</span><span class="obs-sep">·</span><span class="' + (e.changed ? 'chg' : '') + '">' + (e.changed ? 'screen changed' : 'unchanged') + '</span><span class="obs-sep">·</span><span>' + e.ms + ' ms</span></div>';
+        break;
+      case 'done':
+        flush();
+        h += verdict('ok', e.summary, 'done in ' + e.steps + ' step' + (e.steps === 1 ? '' : 's'));
+        break;
+      case 'fail':
+        flush();
+        h += verdict('err', e.reason, 'stopped at step ' + e.steps);
+        break;
+      case 'route':
+        h += '<div class="route"><span>⚡</span><span>fast path</span><span>' + esc(e.rule) + '</span><code>' + esc((e.commands || []).join(' ; ')) + '</code></div>';
+        break;
+      case 'note':
+        h += '<div class="note">' + esc(e.text) + '</div>';
+        break;
+      case 'invalid_line':
+        h += '<div class="invalid">invalid line · ' + esc(e.text) + ' — ' + esc(e.reason) + '</div>';
+        break;
+      case 'gate':
+        if (String(e.outcome).indexOf('denied') >= 0 || String(e.outcome).indexOf('dry-run') >= 0) {
+          h += '<div class="note">' + esc(e.outcome) + ' · ' + esc(e.command) + '</div>';
+        }
+        break;
+    }
+  }
+  flush();
+  return h;
+}
+
+function emptyFeedHtml() {
+  return '<div class="feed-empty">' +
+    '<div class="feed-empty-mark">🌿</div>' +
+    '<h2>Ready when you are</h2>' +
+    '<p>Type a goal above. Canopy looks at your screen, plans one line at a time, and asks before anything risky.</p>' +
+    '<div class="howto"><span><b>1</b>Look</span><span class="arr">→</span><span><b>2</b>Plan</span><span class="arr">→</span><span><b>3</b>Act</span></div>' +
+    '</div>';
+}
+
+function renderFeed() {
+  var feed = $('feed');
+  var task = null;
+  if (viewId && S.tasks) { for (var i = 0; i < S.tasks.length; i++) if (S.tasks[i].id === viewId) task = S.tasks[i]; }
+  if (!task) {
+    if (lastFeedKey !== 'empty') { feed.innerHTML = emptyFeedHtml(); lastFeedKey = 'empty'; }
+    $('activityMeta').textContent = '';
+    return;
+  }
+  var key = task.id + ':' + task.events.length + ':' + task.status;
+  $('activityMeta').textContent = task.status === 'running' ? ('step ' + task.steps + ' / ' + S.max_steps) : (task.status === 'waiting_confirmation' ? 'waiting for you' : task.status);
+  if (key === lastFeedKey) return;
+  lastFeedKey = key;
+  var tail = (task.status === 'running' || task.status === 'waiting_confirmation') ?
+    '<div class="thinking"><span class="tdot"></span><span class="tdot"></span><span class="tdot"></span><span>Canopy is working…</span></div>' : '';
+  feed.innerHTML = feedHtml(task) + tail;
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function lastAction(task) {
+  if (!task) return null;
+  for (var i = task.events.length - 1; i >= 0; i--) {
+    var e = task.events[i].ev;
+    if (e.type === 'executed' || e.type === 'plan_line') {
+      var t = e.type === 'executed' ? e.command : e.text;
+      var m = /^(click|double_click|move|drag)\s+(\d+)\s+(\d+)/.exec(t || '');
+      if (m) return { x: +m[2], y: +m[3], kind: m[1] };
+    }
+  }
+  return null;
+}
+
+function renderScreen() {
+  var sc = S.screen || {};
+  var img = $('screenImg');
+  var empty = $('screenEmpty');
+  var marker = $('marker');
+
+  if (sc.error) {
+    empty.innerHTML = '<div>Screen unavailable</div><small>' + esc(sc.error) + '</small>';
+    empty.classList.remove('hidden');
+    img.style.visibility = 'hidden';
+    $('screenMeta').textContent = 'error';
+    marker.classList.add('hidden');
+    return;
+  }
+  if (sc.rev && sc.rev !== shownScreenRev) {
+    shownScreenRev = sc.rev;
+    img.src = '/api/screen.jpg?rev=' + sc.rev;
+    img.style.visibility = 'visible';
+    empty.classList.add('hidden');
+  }
+  $('screenMeta').textContent = sc.width ? (sc.width + '×' + sc.height) : '—';
+  $('screenApp').textContent = sc.app || '—';
+  $('screenInfo').textContent = sc.ms ? ((sc.changed ? 'changed' : 'unchanged') + ' · ' + sc.ms + ' ms') : '';
+
+  var task = null;
+  if (viewId && S.tasks) { for (var i = 0; i < S.tasks.length; i++) if (S.tasks[i].id === viewId) task = S.tasks[i]; }
+  var a = lastAction(task);
+  if (a && sc.width) {
+    marker.style.left = (a.x / sc.width * 100) + '%';
+    marker.style.top = (a.y / sc.height * 100) + '%';
+    marker.title = a.kind + ' at ' + a.x + ',' + a.y;
+    marker.classList.remove('hidden');
+  } else {
+    marker.classList.add('hidden');
+  }
+}
+
+function renderStats() {
+  var task = null;
+  if (viewId && S.tasks) { for (var i = 0; i < S.tasks.length; i++) if (S.tasks[i].id === viewId) task = S.tasks[i]; }
+  $('statSteps').textContent = task ? (task.steps + ' / ' + S.max_steps) : '—';
+  $('statActions').textContent = task ? task.executed : '—';
+  $('statTime').textContent = task ? fmtElapsed(task.elapsed_ms) : '—';
+  $('statGoal').textContent = task ? task.goal : 'No task yet';
+}
+
+function renderHistory() {
+  var tasks = S.tasks || [];
+  var key = 'h:' + tasks.map(function (t) { return t.id + t.status + (t.status === 'running' ? '' : t.elapsed_ms); }).join('|');
+  if (key !== lastHistKey) {
+    lastHistKey = key;
+    var h = '';
+    for (var i = 0; i < tasks.length; i++) {
+      var t = tasks[i];
+      var meta = t.status === 'running' ? 'now' : fmtElapsed(t.elapsed_ms);
+      h += '<button class="hist-row ' + (t.id === viewId ? 'sel' : '') + '" data-id="' + esc(t.id) + '">' +
+        '<span class="h-dot ' + esc(t.status) + '"></span>' +
+        '<span class="h-goal">' + esc(clip(t.goal, 70)) + '</span>' +
+        '<span class="h-meta">' + esc(meta) + '</span></button>';
+    }
+    $('histList').innerHTML = h || '<div class="hist-empty">No tasks yet.</div>';
+  }
+  $('histCount').textContent = tasks.length ? (tasks.length + ' task' + (tasks.length === 1 ? '' : 's')) : '';
+}
+
+function render() {
+  if (!S) return;
+  var st = S.status || 'idle';
+  var labels = { idle: 'Ready', running: 'Working…', waiting_confirmation: 'Needs your OK', done: 'Done', failed: 'Failed', cancelled: 'Stopped' };
+  $('statusLabel').textContent = labels[st] || st;
+  $('statusPill').className = 'status ' + st;
+  $('modelChip').textContent = S.model || '—';
+  $('policyChip').textContent = policy;
+  $('keyWarn').classList.toggle('hidden', S.api_key_set !== false);
+
+  $('runBtn').disabled = isBusy();
+  $('stopBtn').classList.toggle('hidden', !isBusy());
+
+  renderPolicies();
+  renderConfirm();
+  renderFeed();
+  renderScreen();
+  renderStats();
+  renderHistory();
+}
+
+/* ------------------------------ actions ------------------------------ */
+
+async function startRun() {
+  var goal = $('goal').value.trim();
+  if (!goal) { $('goal').focus(); return; }
+  try {
+    var r = await api('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goal: goal, policy: policy }) });
+    if (r && r.task_id) { viewId = r.task_id; lastFeedKey = ''; lastHistKey = ''; }
+    await refresh();
+  } catch (e) { toast(e.message); }
+}
+
+async function answer(v) {
+  try { await api('/api/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approve: v }) }); await refresh(); }
+  catch (e) { toast(e.message); }
+}
+
+async function stopTask() {
+  try { await api('/api/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); await refresh(); }
+  catch (e) { toast(e.message); }
+}
+
+async function refreshScreen() {
+  var b = $('refreshBtn'); b.disabled = true;
+  try { await api('/api/observe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); await refresh(); }
+  catch (e) { toast(e.message); }
+  finally { b.disabled = false; }
+}
+
+async function refresh() {
+  try {
+    var r = await fetch('/api/state');
+    var s = await r.json();
+    if (s.current_task && s.current_task !== prevCurrent) { viewId = s.current_task; lastFeedKey = ''; lastHistKey = ''; }
+    prevCurrent = s.current_task || null;
+    if (!viewId) viewId = s.current_task || (s.tasks && s.tasks[0] ? s.tasks[0].id : null);
+    S = s;
+    $('offline').classList.add('hidden');
+    render();
+  } catch (e) {
+    $('offline').classList.remove('hidden');
+  }
+}
+
+function autoGrow() {
+  var t = $('goal');
+  t.style.height = 'auto';
+  t.style.height = Math.min(Math.max(t.scrollHeight, 56), 120) + 'px';
+}
+
+function bind() {
+  $('runBtn').addEventListener('click', startRun);
+  $('stopBtn').addEventListener('click', stopTask);
+  $('approveBtn').addEventListener('click', function () { answer(true); });
+  $('denyBtn').addEventListener('click', function () { answer(false); });
+  $('refreshBtn').addEventListener('click', refreshScreen);
+
+  $('sampleRow').addEventListener('click', function (ev) {
+    var b = ev.target.closest('.sample');
+    if (!b) return;
+    $('goal').value = b.dataset.goal;
+    $('goal').focus();
+    autoGrow();
+  });
+
+  $('policySeg').addEventListener('click', function (ev) {
+    var b = ev.target.closest('.seg-btn');
+    if (!b) return;
+    policy = b.dataset.policy;
+    localStorage.setItem('canopy.policy', policy);
+    renderPolicies();
+  });
+
+  $('histList').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-id]');
+    if (!b) return;
+    viewId = b.dataset.id;
+    lastFeedKey = ''; lastHistKey = '';
+    render();
+  });
+
+  $('goal').addEventListener('input', autoGrow);
+
+  document.addEventListener('keydown', function (ev) {
+    if ((ev.metaKey || ev.ctrlKey) && ev.key === 'Enter') {
+      ev.preventDefault();
+      if (S && S.confirm) answer(true);
+      else if (!isBusy()) startRun();
+    } else if (ev.key === 'Escape') {
+      if (S && S.confirm) answer(false);
+      else if (isBusy()) stopTask();
+    }
+  });
+}
+
+window.addEventListener('DOMContentLoaded', function () {
+  bind();
+  renderPolicies();
+  refresh();
+  setInterval(refresh, 450);
+});
+</script>
+</body>
+</html>

@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-44%20offline-informational.svg)](#验证)
+[![Tests](https://img.shields.io/badge/tests-49%20offline-informational.svg)](#验证)
 
 **截图 → 规划 → 执行 → 再截图**，一轮一轮来。简单命令完全不经过模型；有风险的动作要过一道确定性闸门。全程流式：模型还在写第二行，第一个点击就已经落下去了。
 
@@ -19,11 +19,13 @@
 
 ## 目录
 
-- [它是什么](#它是什么) · [为什么又写一个？](#为什么又写一个) · [截图](#截图) ·
+- [它是什么](#它是什么) · [为什么又写一个？](#为什么又写一个) · [截图](#截图) · [界面](#界面canopy-ui) ·
   [快速开始](#快速开始) · [子命令](#子命令) · [命令语言](#命令语言) ·
   [工作原理](#工作原理) · [安全](#安全) · [MCP](#mcp让别的-agent-驱动-canopy) ·
   [验证](#验证) · [局限](#局限) · [Roadmap](#roadmap) · [开发](#开发) · [FAQ](#faq) ·
   [致谢](#致谢) · [License](#license)
+
+> **0.2.0 新增** —— 小巧的悬浮条：`canopy ui` 在屏幕底部停一条 560 pt 的 Skydive 式浮条。[去看看 →](#界面canopy-ui)
 
 ## 它是什么
 
@@ -35,7 +37,7 @@ Canopy 让模型**看你的屏幕、用你的 Mac**，你在旁边看着：
 - **循环**：每轮结束重新截图、和上一张比指纹，`SCREEN CHANGED` / `SCREEN UNCHANGED` 写回下一轮提示
 - **停**：`done`、`fail`、`max_steps`、取消，或者你拒绝了有风险的动作
 
-全部是一个 Rust 二进制。没有 Electron app、没有 Python venv、没有 Swift target。它首先是个 CLI，其次是个 **stdio MCP server** —— 因此任何 agent（DeepSeek Harness、Claude Code、Codex、Cursor…）都能调它。
+全部是一个 Rust 二进制。没有 Electron app、没有 Python venv、没有 Swift target。它有三个面：CLI、**桌面窗口**（`canopy ui`）、**stdio MCP server** —— 你可以自己打字下目标、看着屏幕，也可以让任何 agent（DeepSeek Harness、Claude Code、Codex、Cursor…）来调它。
 
 ## 为什么又写一个？
 
@@ -71,6 +73,50 @@ Canopy 就是这套架构的 Rust 版。它不承诺 Skydive 的速度，它提�
 
 这些截图都没有本地个人信息：终端图是用脱敏文本渲染的 HTML，沙盒页面是本地文件；真机测试也用的是全新的 Chrome 临时 profile、窗口放在 (0,0) —— 细节见 [docs/verification.md](docs/verification.md)。
 
+## 界面：canopy ui
+
+`canopy ui` 是 Skydive 那种**小而轻**的界面：屏幕底部居中一条 **560 pt 宽的悬浮条** —— 没有 dashboard、
+没有浏览器标签页、没有窗口边框。你不叫它，它就不占地方。
+
+![Canopy 浮条 —— 空闲](docs/assets/bar-idle.png)
+
+```bash
+canopy ui              # 本地 server + 浮条（⌃⌥Space 显示/隐藏）
+canopy ui --no-open    # 只起服务、打印 URL
+canopy ui --dashboard  # 全页 dashboard（可选，Chrome app 窗口）
+```
+
+![Canopy 浮条 —— 等你确认](docs/assets/bar-confirm.png)
+
+- **打字下目标，按 ↵。** 干活时它仍只有一行：当前步骤 + 最后一个动作；`■` 停止。`▾` 展开一个
+  小「watch」面板（截图 + 活动流），你不点它就不会变大。
+- **有风险的动作会停在浮条上。** 浮条长出琥珀色一条：确切的命令、风险、**Deny** / **Approve**。
+  你不点，什么都不会发生；`Esc` 拒绝，`⌘↵` 批准。
+- **⌃⌥Space** 随时显示/隐藏浮条；菜单栏的 🌿 图标也一样（还能退出）。
+- 浮条是无边框、置顶的 AppKit 面板（不抢焦点，可以拖）。它按内容自动改高度，底边不动。
+- 安全级别就是启动时给的：`--policy review`（默认）、`auto`、`dry_run`（如 `canopy ui --policy auto`）。
+- 还没编译原生浮条时，`canopy ui` 会退回到 dashboard 页面；编译：`bash scripts/build_bar.sh`
+  （用 `clang`，不需要 Swift 工具链）。
+
+可选的 dashboard（`canopy ui --dashboard`）是原来的大页面，细节见 [docs/ui.md](docs/ui.md)：
+
+![Canopy dashboard](docs/assets/ui-done.png)
+
+### 工作原理
+
+`canopy ui` 起本地 HTTP server（与 dashboard 同一套 API：`/api/state`、`/api/run`、`/api/confirm`、
+`/api/stop`、`/api/screen.jpg`），然后带着 URL 启动 `canopy-bar`。浮条是一个约 76 KB 的
+Objective-C 程序：`NSPanel` + 指向 `/bar` 的 `WKWebView`，只有一个内嵌 HTML 页（无外部资源，
+只绑 `127.0.0.1`）。
+
+```
+canopy ui
+  ├─ UiState (Arc<Mutex>) ── 任务、事件、截图快照、ConfirmSlot、CancelFlag
+  ├─ tiny_http on 127.0.0.1:random ── /bar、/（dashboard）、/api/*
+  └─ canopy-bar http://127.0.0.1:PORT/bar  ── 560pt NSPanel + WKWebView，⌃⌥Space 热键
+```
+
+## 快速开始
 ## 快速开始
 
 需要：macOS 14+、Rust **1.78+**、Xcode Command Line Tools。引擎和 MCP server 在其它平台也能编译，只有平台层是 macOS。
@@ -104,6 +150,8 @@ export CANOPY_BASE_URL=https://api.openai.com/v1  # 或 DashScope / OpenRouter /
 ./target/release/canopy run "打开日历，看看下午三点有没有会"
 ```
 
+想要浮条？`./target/release/canopy ui`（先 `bash scripts/build_bar.sh`）。
+
 安装到 PATH：`cargo install --path crates/canopy-cli`。也可以在 [Releases](https://github.com/WilShi/canopy/releases) 下载 macOS arm64 预编译包。
 
 > 这次验证用的是 **qwen4-max**（DashScope 的 OpenAI 兼容端点）。任何支持 `image_url` 内容、流式返回
@@ -118,6 +166,7 @@ export CANOPY_BASE_URL=https://api.openai.com/v1  # 或 DashScope / OpenRouter /
 | `canopy act "click 120 240" "key enter"` | 显式命令逐条过闸门 |
 | `canopy talk` | 语音循环：录音 → Whisper 兼容转写 → 执行 |
 | `canopy mcp` | 启动 stdio MCP server |
+| `canopy ui` | 小巧悬浮条：目标输入、一行进度、确认卡片（`--dashboard` 是大页面） |
 | `canopy doctor` | 权限与环境体检 |
 | `canopy config [--init]` | 打印生效配置（key 脱敏）/ 写一份初始配置 |
 | `canopy demo` | 离线脚本演示（不联网、不碰屏幕） |
@@ -162,14 +211,15 @@ fail <原因>
    新截图 → 变没变？→ 下一轮 … 直到 done | fail | max_steps
 ```
 
-四个 crate：
+五个 crate：
 
 | crate | 职责 |
 |---|---|
 | `canopy-core` | 命令语法、策略闸门、意图路由、提示词、SSE 客户端、引擎。**不含任何平台代码** |
 | `canopy-platform` | macOS：`screencapture`+`sips`；输入用 `enigo`（CGEvent）；屏幕指标/前台 App 用 JXA；`say`。其它平台是 stub |
 | `canopy-mcp` | stdio MCP server、任务记录、确认队列 |
-| `canopy-cli` | `canopy` 可执行文件：配置、终端确认、语音循环 |
+| `canopy-cli` | `canopy` 可执行文件：配置、终端确认、语音循环、UI 启动 |
+| `canopy-ui` | 桌面 UI：本地 HTTP server + 内嵌单页应用 + 任务状态 |
 
 更详细（提示词契约、流式分行、状态机）：[docs/architecture.md](docs/architecture.md)。
 
@@ -240,7 +290,7 @@ claude mcp add canopy -- /path/to/canopy mcp
 
 | 检查 | 结果 |
 |---|---|
-| `cargo test --workspace` —— 31 core + 4 SSE 循环 + 6 MCP + 3 按键 | **44 / 44 通过** |
+| `cargo test --workspace` —— 31 core + 4 SSE 循环 + 6 MCP + 3 按键 + 5 UI 状态 | **49 / 49 通过** |
 | `cargo clippy --all-targets -- -D warnings`、`cargo fmt --check` | 干净 |
 | 真机输入（沙盒页）—— 单击、双击、右键、中文输入、回车、滚动、拖拽 | **8 / 8 通过** |
 | `open_url` / `open_app` / `wait` | 通过 |
@@ -249,6 +299,7 @@ claude mcp add canopy -- /path/to/canopy mcp
 | 视觉循环 `qwen4-max`：单击 3/3，打字+提交 3/3 | **6 / 6** |
 | 视觉循环 `qwen3-vl-plus`：单击通过 1 次，打字+提交 2 次都点偏同一坐标 | **1 / 3** —— 见下方说明 |
 | MCP：initialize / tools/list / act / 后台 task / confirm 流程 / doctor | 通过 |
+| UI（`canopy ui` 浮条 + dashboard）：/api/state、/api/run、确认批准/拒绝、/api/stop；来自真实运行的截图 | 通过 |
 | 错误路径：没 key、坏 key、空目标、步数耗尽（退出码 1 / 2） | 通过 |
 | GitHub Actions ubuntu-latest + macos-latest：构建、clippy、测试 | 全部通过 |
 | `canopy talk` 语音循环 | **未实际测试** |
@@ -268,7 +319,7 @@ python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
 
 - **仅 macOS**。平台层是 macOS；核心引擎、CLI 解析、MCP server 在任何平台都能编。
 - **没有连续视频和实时音频**。公开模型 API 给不了这条通道；每轮一张截图是诚实的上限。
-- **没有悬浮窗**（没有「我要点这儿」的标注），没有菜单栏 App。
+- **界面是一条小浮条**（AppKit 面板 + WKWebView）加可选 dashboard，还不是完整 macOS App：暂时没有窗口外的点击标注/overlay。
 - **语音走云端 Whisper**，不是本地；需要 ffmpeg 和麦克风权限。`canopy talk` 还是实验性的，本轮没有实测。
 - **辅助功能摘要很浅**（窗口标题），默认关闭（`--ax`）。
 - 还没有全局热键：取消是在步与步之间检查的。
@@ -288,8 +339,9 @@ python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
 ```bash
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
-cargo test --workspace          # 44 个测试，不联网、不碰屏幕
+cargo test --workspace          # 49 个测试，不联网、不碰屏幕
 python3 scripts/sandbox/e2e.py  # 真机输入 E2E（需要 Chrome）
+bash scripts/build_bar.sh        # 编译原生浮条（需要 clang）
 ```
 
 ```
@@ -297,8 +349,10 @@ crates/canopy-core/      语法 · 闸门 · 路由 · 提示词 · LLM 客户�
 crates/canopy-platform/  macOS 截屏、输入、JXA、doctor
 crates/canopy-mcp/       stdio JSON-RPC server
 crates/canopy-cli/       canopy 可执行文件
+crates/canopy-ui/        桌面 UI：本地 server + 内嵌页面 + 状态
+crates/canopy-ui/native/ canopy-bar.m —— AppKit 浮条（560 pt NSPanel + WKWebView）
 scripts/sandbox/         本地页面 + server + E2E driver
-docs/                    architecture.md · design-notes.md · verification.md · assets/
+docs/                    architecture.md · design-notes.md · verification.md · ui.md · assets/
 ```
 
 集成测试 [crates/canopy-core/tests/streaming_loop.rs](crates/canopy-core/tests/streaming_loop.rs) 会起一个本地 TCP 服务，
