@@ -23,7 +23,7 @@ Every line marked **PASS** below was run on that machine on that date. Nothing h
 | Vision loop, weaker model | `qwen3-vl-plus` — click ok; type+submit failed twice on the same wrong coordinate | **1 / 3** — see §5 |
 | MCP server | initialize, tools/list, observe, act, background run_task, task_status, confirm flow, doctor | **pass** |
 | Error paths | missing key, bad key, empty goal, step budget exhausted; exit codes | **pass** |
-| Cross-platform build | GitHub Actions `ubuntu-latest` job | **pass** (macOS job queued) |
+| Cross-platform build | GitHub Actions ubuntu-latest + macos-latest | **pass** (both jobs, run 49704381640) |
 | Voice loop (`canopy talk`) | recording + Whisper-compatible transcription | **not exercised** |
 
 Screenshots from this session are in [`docs/assets/`](assets): terminal transcript, architecture, sandbox page, doctor.
@@ -244,14 +244,12 @@ canopy_task_status → status done, executed 0  (the denied action never ran)
 | `max_steps` exhausted (dry run) | `✗ step budget exhausted after 1 steps without finishing` | 2 |
 | successful fast path | `✓ fast path: scroll` | 0 |
 
-## 8. Cross-platform build
+| Cross-platform build | GitHub Actions ubuntu-latest + macos-latest | **pass** (both jobs, run 49704381640) |
 
-- GitHub Actions workflow runs `fmt`, `clippy`, `cargo test --workspace` on
-  `ubuntu-latest` and `macos-latest`.
-- The `ubuntu-latest` job **passed** (this proves the engine, CLI and MCP server build and
-  test on non-macOS via the `unsupported` platform stub).
-- The `macos-latest` job was still **queued** during this session; the same checks were run
-  locally on macOS and passed.
+- Both ubuntu-latest and macos-latest jobs **passed** for the v0.1.1 push
+  (run [49704381640](https://github.com/WilShi/canopy/actions/runs/49704381640)).
+- The ubuntu job proves the engine, CLI and MCP server build and test on non-macOS via the
+  unsupported platform stub; the macOS job repeats the same checks natively.
 
 ## 9. Not verified (yet)
 

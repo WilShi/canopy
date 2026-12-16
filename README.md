@@ -264,7 +264,7 @@ All claims in this README were exercised on 2026-12-16; the full report is
 | Vision loop, `qwen3-vl-plus`: click passed once, type+submit failed twice on the same wrong coordinate | **1 / 3** — honest note below |
 | MCP: initialize / tools/list / act / background task / confirm flow / doctor | pass |
 | Error paths: missing key, bad key, empty goal, step exhaustion (exit 1 / 2) | pass |
-| GitHub Actions `ubuntu-latest`: build + test | pass (macOS runner was queued) |
+| GitHub Actions ubuntu-latest + macos-latest: build, clippy, test | pass (both) |
 | `canopy talk` voice loop | **not exercised** |
 
 The interesting failure: **qwen3-vl-plus** clicked `527 251` twice instead of the text field,

@@ -250,7 +250,7 @@ claude mcp add canopy -- /path/to/canopy mcp
 | 视觉循环 `qwen3-vl-plus`：单击通过 1 次，打字+提交 2 次都点偏同一坐标 | **1 / 3** —— 见下方说明 |
 | MCP：initialize / tools/list / act / 后台 task / confirm 流程 / doctor | 通过 |
 | 错误路径：没 key、坏 key、空目标、步数耗尽（退出码 1 / 2） | 通过 |
-| GitHub Actions `ubuntu-latest`：构建 + 测试 | 通过（macOS runner 还在排队） |
+| GitHub Actions ubuntu-latest + macos-latest：构建、clippy、测试 | 全部通过 |
 | `canopy talk` 语音循环 | **未实际测试** |
 
 有趣的失败案例：**qwen3-vl-plus** 两次都点了 `527 251`（左侧卡片里，不是输入框），
