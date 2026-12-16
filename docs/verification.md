@@ -438,3 +438,5 @@ SetCursorPos/mouse_event/keybd_event; clipboard+SendKeys typing), shared image_d
 Honest limits: neither Linux nor Windows backend has been exercised on a live desktop — they are
 compile- and clippy-checked only. The floating bar stays macOS-only (AppKit). Linux is X11-first;
 Wayland capture depends on grim/gnome-screenshot and xdotool does not work on Wayland input.
+
+CI: [run 49795196011](https://github.com/WilShi/canopy/actions/runs/49795196011) — ubuntu-latest (fmt, clippy, 60 tests, Linux backend compiled natively, Windows cross-check via mingw-w64) and macos-latest both **success**. An earlier run 49794921994 failed only because the macOS runner had no mingw gcc for the Windows cross-check; the step moved to ubuntu. A first attempt also failed because `ring` needs a cross C compiler; installing `gcc-mingw-w64-x86-64` on ubuntu fixed it.
