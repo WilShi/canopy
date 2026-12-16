@@ -79,3 +79,6 @@ gaps.)
   platform backends; whole workspace compile-checked for both targets in CI (Windows cross-check on macOS).
 - `canopy setup` / `canopy providers`: presets for dashscope, openai, openrouter, ollama, lmstudio,
   vllm, custom — local models need no key. Wizard writes config.toml (with .bak backup).
+
+
+See also: [Second review (0.6.0), 2026-12-16](second-review.md) — remaining gaps, measured speed numbers, optimisation shortlist.
