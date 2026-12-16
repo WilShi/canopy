@@ -275,6 +275,23 @@ impl Platform for LinuxPlatform {
         "linux"
     }
 
+    fn cursor_position(&self) -> Option<(i32, i32)> {
+        let s = out("xdotool", &["getmouselocation", "--shell"])?;
+        let (mut x, mut y) = (None, None);
+        for line in s.lines() {
+            if let Some(v) = line.strip_prefix("X=") {
+                x = v.trim().parse::<i32>().ok();
+            }
+            if let Some(v) = line.strip_prefix("Y=") {
+                y = v.trim().parse::<i32>().ok();
+            }
+        }
+        match (x, y) {
+            (Some(a), Some(b)) => Some((a, b)),
+            _ => None,
+        }
+    }
+
     fn doctor(&self) -> Vec<(String, bool, String)> {
         let mut v = Vec::new();
         let xdo = have("xdotool");

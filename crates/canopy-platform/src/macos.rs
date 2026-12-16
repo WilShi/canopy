@@ -311,6 +311,10 @@ impl Platform for MacPlatform {
         "macos"
     }
 
+    fn cursor_position(&self) -> Option<(i32, i32)> {
+        pointer_position()
+    }
+
     fn doctor(&self) -> Vec<(String, bool, String)> {
         self.doctor_report()
     }
@@ -320,12 +324,13 @@ impl Platform for MacPlatform {
         let dir = Self::captured_dir();
         let seq = CAPTURE_SEQ.fetch_add(1, Ordering::SeqCst);
         let stem = format!("cap-{}-{seq}", std::process::id());
-        let png = dir.join(format!("{stem}.png"));
+        let raw = dir.join(format!("{stem}-raw.jpg"));
         let jpg = dir.join(format!("{stem}.jpg"));
 
+        // JPEG straight from screencapture: much cheaper than a Retina-sized PNG.
         let out = OsCommand::new("/usr/sbin/screencapture")
-            .args(["-x", "-t", "png"])
-            .arg(&png)
+            .args(["-x", "-t", "jpeg"])
+            .arg(&raw)
             .output()
             .context("running screencapture")?;
         if !out.status.success() {
@@ -341,7 +346,7 @@ impl Platform for MacPlatform {
             .arg(w.to_string())
             .args(["-s", "format", "jpeg", "-s", "formatOptions", "72", "--out"])
             .arg(&jpg)
-            .arg(&png)
+            .arg(&raw)
             .output()
             .context("running sips to downscale")?;
         if !out.status.success() {
@@ -376,7 +381,7 @@ impl Platform for MacPlatform {
             base64::engine::general_purpose::STANDARD.encode(&jpeg)
         );
 
-        let _ = std::fs::remove_file(&png);
+        let _ = std::fs::remove_file(&raw);
 
         Ok(Observation {
             screenshot_data_url: Some(data_url),
@@ -587,6 +592,33 @@ fn open_app(name: &str) -> Result<()> {
     Ok(())
 }
 
+/// Current pointer position via CoreGraphics (a few microseconds, no osascript).
+fn pointer_position() -> Option<(i32, i32)> {
+    #[repr(C)]
+    struct CGPoint {
+        x: f64,
+        y: f64,
+    }
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGEventCreate(source: *const std::ffi::c_void) -> *mut std::ffi::c_void;
+        fn CGEventGetLocation(event: *mut std::ffi::c_void) -> CGPoint;
+    }
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFRelease(cf: *const std::ffi::c_void);
+    }
+    unsafe {
+        let e = CGEventCreate(std::ptr::null());
+        if e.is_null() {
+            return None;
+        }
+        let p = CGEventGetLocation(e);
+        CFRelease(e as *const std::ffi::c_void);
+        Some((p.x.round() as i32, p.y.round() as i32))
+    }
+}
+
 fn truncate(s: &str, n: usize) -> String {
     if s.chars().count() <= n {
         s.to_string()
@@ -600,4 +632,14 @@ pub fn save_bytes(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
     let mut f = std::fs::File::create(path)?;
     f.write_all(bytes)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod cursor_tests {
+    #[test]
+    fn pointer_position_is_readable() {
+        let p = super::pointer_position();
+        println!("cursor={p:?}");
+        assert!(p.is_some(), "CGEventGetLocation should return a point");
+    }
 }

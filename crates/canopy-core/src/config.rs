@@ -73,6 +73,9 @@ pub struct VoiceSettings {
     pub language: String,
     /// After a voice transcript fills the bar input, run it immediately.
     pub auto_send: bool,
+    /// Auto-stop recording after this many ms of silence (0 = record the full
+    /// voice.seconds). Uses ffmpeg's silencedetect on the default mic path.
+    pub silence_ms: u32,
 }
 
 impl Default for VoiceSettings {
@@ -87,6 +90,7 @@ impl Default for VoiceSettings {
             api: "transcribe".to_string(),
             language: String::new(),
             auto_send: false,
+            silence_ms: 1200,
         }
     }
 }
@@ -152,6 +156,8 @@ pub struct Config {
     pub private_apps: Vec<String>,
     /// Optional cheap judge model: is this goal done?
     pub decider: DeciderSettings,
+    /// Pause the task when the user moves the pointer after our actions.
+    pub pointer_interrupt: bool,
 }
 
 impl Default for Config {
@@ -162,7 +168,7 @@ impl Default for Config {
             policy: "review".to_string(),
             max_steps: DEFAULT_MAX_STEPS,
             history_steps: 6,
-            screenshot_width: 1024,
+            screenshot_width: 720,
             extra_risky_phrases: Vec::new(),
             dangerous_keys: Vec::new(),
             no_fast_path: false,
@@ -172,6 +178,7 @@ impl Default for Config {
             app_notes: BTreeMap::new(),
             private_apps: Vec::new(),
             decider: DeciderSettings::default(),
+            pointer_interrupt: true,
         }
     }
 }
@@ -283,6 +290,11 @@ impl Config {
         if let Some(v) = env("CANOPY_VOICE_AUTO_SEND") {
             self.voice.auto_send = matches!(v.as_str(), "1" | "true" | "yes" | "on");
         }
+        if let Some(v) = env("CANOPY_VOICE_SILENCE_MS") {
+            if let Ok(n) = v.parse() {
+                self.voice.silence_ms = n;
+            }
+        }
         if let Some(v) = env("CANOPY_AX") {
             self.ax_summary = !matches!(v.as_str(), "0" | "false" | "no" | "off");
         }
@@ -298,6 +310,9 @@ impl Config {
         }
         if let Some(v) = env("CANOPY_DECIDER_MODEL") {
             self.decider.model = v;
+        }
+        if let Some(v) = env("CANOPY_POINTER_INTERRUPT") {
+            self.pointer_interrupt = !matches!(v.as_str(), "0" | "false" | "no" | "off");
         }
     }
 
@@ -338,7 +353,7 @@ mod tests {
     #[test]
     fn optimization_defaults_are_set() {
         let c = Config::default();
-        assert_eq!(c.screenshot_width, 1024);
+        assert_eq!(c.screenshot_width, 720);
         assert_eq!(c.model.max_tokens, 512);
         assert_eq!(c.model.thinking, "low");
         assert_eq!(c.model.detail, "low");
@@ -346,6 +361,8 @@ mod tests {
         assert_eq!(c.voice.api, "transcribe");
         assert_eq!(c.voice.seconds, 8);
         assert!(!c.voice.auto_send);
+        assert_eq!(c.voice.silence_ms, 1200);
+        assert!(c.pointer_interrupt);
     }
 
     #[test]

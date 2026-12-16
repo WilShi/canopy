@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-63%20offline-informational.svg)](#verification)
+[![Tests](https://img.shields.io/badge/tests-66%20offline-informational.svg)](#verification)
 
 **Screenshot → plan → act → screenshot**, in a loop. Simple commands never touch a model. Risky actions go through a deterministic gate. Everything streams, so the first click fires while the model is still writing the second command.
 
@@ -31,6 +31,8 @@
 >
 > **New in 0.2.2** — latency knobs you can tune: `model.thinking` (default `low`), `screenshot_width` (default 1024), `model.max_tokens` 512, self-knowledge only when relevant, tighter output guidance, more fast-path shortcuts — full [configuration reference](docs/configuration.md).
 >
+> **New in 0.7.0** — speed & interruption pass: screenshots now default to **720 px** and JPEG capture is direct (no PNG round trip); voice recording **auto-stops on silence** (`voice.silence_ms`, default 1200); **moving the pointer pauses the task before the next step** (`pointer_interrupt`, default on); `scripts/bench.py` latency scoreboard.
+>
 > **New in 0.6.0** — the **Settings page**: click ⚙ in the bar (or go to `/settings`) to edit model, voice, policy, decider and privacy from a form — saved to `config.toml`, no restart. New ink-on-paper logo, a **Dock icon** with app menu (⌘, Settings · ⌘Q Quit), ⚙ / ⏻ buttons in the bar, and quitting now also stops the UI server.
 >
 > **New in 0.5.0** — **accessibility element tree** (`--ax`: role, label, centre — the model can click the centre), an optional **decision model** (`--decider`: a cheap judge asks "is the goal done?" after each round), **per-app notes** (`app_notes`) and a **private-apps guard** (`private_apps`). 62 tests.
@@ -43,7 +45,7 @@
 
 Canopy lets a model **look at your screen and use your Mac**, while you watch:
 
-- **It sees**: a downscaled screenshot (1024×666 by default, see `screenshot_width`), the frontmost app, an optional accessibility line.
+- **It sees**: a downscaled screenshot (720×468 by default, see `screenshot_width`), the frontmost app, an optional accessibility line.
 - **It plans**: the model answers with a handful of plain-text lines — `click 512 318`, `type "hello"`, `done`.
 - **It acts**: real CGEvent mouse and keyboard, `open_app`, `open_url`, `say`.
 - **It loops**: after each round a fresh screenshot is compared with the old one; `SCREEN CHANGED` / `SCREEN UNCHANGED` go back into the prompt.
@@ -274,7 +276,7 @@ The full reference is [docs/configuration.md](docs/configuration.md). The knobs 
 | setting | default | effect |
 |---|---|---|
 | `model.thinking` | `low` | `auto` / `off` / `low` / `high` / `xhigh` — qwen4-max, same round: auto 3.65 s → low 2.33 s → off 2.10 s |
-| `screenshot_width` | `1024` | image tokens: 1440 → 1307, 1024 → 674, 720 → 332 |
+| `screenshot_width` | `720` | image tokens: 1440 → 1307 · 1024 → 674 · **720 (default) → 332** |
 | `model.max_tokens` | `512` | cap on output tokens for one planning call |
 | `history_steps` | `6` | previous rounds kept in the prompt (text only) |
 | `self_knowledge` | `auto` | inject the About-Canopy block only when the goal is about Canopy (`always` / `never` to override) |

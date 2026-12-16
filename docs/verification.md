@@ -484,3 +484,23 @@ full — hence the in-bar ⚙ / ⏻ buttons, Dock icon, app menu and ⌘Q. Setti
 page writes it to config.toml; leaving the key field empty leaves the file's key untouched.
 
 CI: [run 49810313430](https://github.com/WilShi/canopy/actions/runs/49810313430) — ubuntu-latest success (fmt, clippy, 63 tests, Windows cross-check via mingw). The macos-latest job sat queued ~20 min and was cancelled by GitHub without running; `gh run rerun 49810313430 --failed` then passed. v0.6.0 tag points at the CI-green commit 6b8c77b.
+
+
+---
+
+## 17. Speed pass: 720 default, JPEG capture, VAD voice, pointer interrupt (0.7.0)
+
+| Check | Result |
+|---|---|
+| macOS capture: screencapture `-t jpeg` → sips (no Retina PNG) | yes; low load: jpeg path 0.65 s vs png 1.23 s; heavy load (46): 1.68 s vs 2.05 s |
+| default `screenshot_width` 720 (was 1024) | observe prints 720×468; image tokens 674 → 332 |
+| E2E at 720: sandbox click | `ok click 71 117 (328 ms, clicked 145,239)` → step 2 done ✓ |
+| voice VAD: realtime 0.6 s tone + 4 s silence, max 6 s, silence_ms 1000 | stopped early (<4.5 s), wav valid — `cargo test vad_stops_recording_early_on_silence` ✓ |
+| pointer FFI: `pointer_position()` | Some((1150,800)) via CoreGraphics (test passes) |
+| pointer interrupt E2E | click step 1 → moved mouse with CGEventPost → next loop: `failed in 1 step(s): paused: the user moved the pointer` ✓ (exit 2) |
+| pointer threshold unit test | 10 px no, 30/40 px yes ✓ |
+| `scripts/bench.py` | runs (measured under load: fast path 15–168 ms, observe 2.5 s at load 46) |
+| 66 tests (44 core + 4 SSE + 6 MCP + 6 platform + 6 UI-state) | pass |
+
+Timing note: the machine was under heavy load (load average ~40–46) during this pass, so the
+absolute ms numbers are noisy; relative comparisons (jpeg vs png, 720 vs 1024 token math) hold.

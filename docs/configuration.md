@@ -20,8 +20,9 @@ canopy config          # print the effective config (API key redacted)
 | `policy` | `"review"` | `review` = run safe actions, ask before risky ones; `auto` = run everything; `dry_run` = plan only, touch nothing |
 | `max_steps` | `12` | maximum plan/act rounds in one task |
 | `history_steps` | `6` | how many previous rounds stay in the prompt (text only) |
-| `screenshot_width` | `1024` | width (px) of the screenshot sent to the model; height follows the display aspect ratio. 1024×666 on a 1470×956 display |
+| `screenshot_width` | `720` | width (px) of the screenshot sent to the model; height follows the display aspect ratio. 720×468 on a 1470×956 display. 1024 costs 674 image tokens, 720 only 332 |
 | `model.detail` | `"low"` | vision detail hint passed to `image_url` (low / high / auto) |
+| `pointer_interrupt` | `true` | pause the task before the next step if the pointer moved after our own action (> 14 px) — "the mouse always wins" |
 | `ax_summary` | `false` | send the accessibility element tree (role, label, centre) with every look — see [Accessibility](#accessibility-ax-element-tree) |
 | `no_fast_path` | `false` | disable the local intent router (always call the model) |
 | `show_stream` | `false` | print the model's raw plan lines (same as `run --show-stream`) |
@@ -55,8 +56,8 @@ canopy config          # print the effective config (API key redacted)
 | `thinking = "low"` (default) | 1680 | 2.33 s |
 | `thinking = "off"` | 1680 | 2.10 s |
 | `screenshot_width = 1440` | 1681 (1307 image) | — |
-| `screenshot_width = 1024` (default) | 1048 (674 image) | — |
-| `screenshot_width = 720` | 706 (332 image) | — |
+| `screenshot_width = 1024` | 1048 (674 image) | — |
+| `screenshot_width = 720` (default since 0.7.0) | 706 (332 image) | — |
 
 A full sandbox task (2 steps, "type hello canopy and submit"): `thinking=auto` 7 s,
 `low` 7 s, `off` 5 s — all three succeeded. Pick `off` for speed and `high`/`xhigh` for
@@ -70,7 +71,8 @@ hard, ambiguous tasks.
 | `base_url` | `"https://api.openai.com/v1"` | transcription endpoint |
 | `api_key` | `""` | transcription key (falls back to the model key) |
 | `record_command` | `""` | shell command to record a clip; `%s` is replaced by the output path. Empty = use `ffmpeg` |
-| `seconds` | `8` | clip length per turn |
+| `seconds` | `8` | max clip length per turn |
+| `silence_ms` | `1200` | auto-stop the default ffmpeg recorder after this much silence (`0` = always wait `seconds`); uses ffmpeg `silencedetect` and stops the recording gracefully |
 | `speak` | `false` | speak status messages |
 
 ## Environment variables
@@ -189,6 +191,8 @@ This was verified end-to-end against DashScope: a `say`-generated wav → transc
 | `CANOPY_VOICE_LANGUAGE` | `voice.language` |
 | `CANOPY_VOICE_SECONDS` | `voice.seconds` |
 | `CANOPY_VOICE_AUTO_SEND` | `voice.auto_send` |
+| `CANOPY_VOICE_SILENCE_MS` | `voice.silence_ms` |
+| `CANOPY_POINTER_INTERRUPT` | `pointer_interrupt` (0 / false to disable) |
 
 ### Microphone permission
 
@@ -278,3 +282,30 @@ private_apps = ["1Password", "Keychain Access"]
 `app_notes` adds the text to the system prompt only while that app is frontmost.
 `private_apps` stops the task with a clear `fail` *before* the screenshot is sent to the model.
 Env: `CANOPY_PRIVATE_APPS="1Password,Keychain Access"`.
+
+
+## Pointer interrupt
+
+After each round of actions Canopy records where the cursor is. At the start of the next round it
+reads the pointer again (macOS: CoreGraphics `CGEventGetLocation`, <1 ms; Linux: `xdotool`,
+Windows: `GetCursorPos`). If it moved more than 14 px, the task fails with
+`paused: the user moved the pointer` before calling the model. Turn off with
+`pointer_interrupt = false` / `CANOPY_POINTER_INTERRUPT=0`.
+
+## Voice auto-stop
+
+The default ffmpeg recorder adds `silencedetect=noise=-35dB:d=<silence_ms/1000>` to the
+avfoundation stream. When ffmpeg reports `silence_start` (i.e. the silence lasted that long),
+Canopy sends SIGINT so ffmpeg finishes the wav and returns immediately instead of waiting out
+`voice.seconds`. Tested with a 0.6 s tone + 4 s silence clip: stops around 1.7 s, not 6 s.
+Set `voice.silence_ms = 0` to always record the full length (custom `record_command` recordings
+are not affected either way).
+
+## Benchmark
+
+```bash
+python3 scripts/bench.py            # fast path + observe, no network
+python3 scripts/bench.py --llm      # also times one dry-run model round
+```
+
+Prints median milliseconds and `--json` for tooling. Use it to compare before/after changes.

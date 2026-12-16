@@ -61,6 +61,11 @@ pub trait Platform: Send + Sync {
     fn speak(&self, text: &str) -> Result<()>;
     /// Human-readable platform name, e.g. "macos".
     fn name(&self) -> &'static str;
+    /// Current pointer position in screen points, when cheaply available.
+    /// Used by the engine's "user moved the pointer ⇒ pause" interrupt.
+    fn cursor_position(&self) -> Option<(i32, i32)> {
+        None
+    }
     /// Permission / environment checks for `canopy doctor`.
     fn doctor(&self) -> Vec<(String, bool, String)> {
         Vec::new()

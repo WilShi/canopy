@@ -122,7 +122,8 @@
       <label class="field"><span class="lbl">Base URL <span class="note">empty = same as planner</span></span><input id="v_base" type="text" spellcheck="false" placeholder="https://api.openai.com/v1"></label>
       <label class="field"><span class="lbl">API key <span class="key-state" id="v_key_state"></span></span><input id="v_key" type="password" autocomplete="off" placeholder="leave empty to keep the current key"></label>
       <label class="field"><span class="lbl">Language <span class="note">ISO code; empty = auto</span></span><input id="v_lang" type="text" spellcheck="false" placeholder="zh"></label>
-      <label class="field"><span class="lbl">Record seconds</span><input id="v_seconds" type="number" min="1" max="60"></label>
+      <label class="field"><span class="lbl">Record seconds <span class="note">max clip length</span></span><input id="v_seconds" type="number" min="1" max="60"></label>
+      <label class="field"><span class="lbl">Stop after silence (ms) <span class="note">0 = wait the full clip</span></span><input id="v_silence" type="number" min="0" max="10000"></label>
       <label class="field full"><span class="lbl">Custom recorder command <span class="note">%s = output path; empty = ffmpeg avfoundation</span></span><input id="v_record" type="text" spellcheck="false"></label>
     </div>
     <div class="row-toggle"><div><div class="t">Auto-send after transcribing</div><div class="s">Run the transcript immediately instead of only filling the input</div></div>
@@ -141,6 +142,8 @@
     </div>
     <div class="row-toggle"><div><div class="t">Accessibility element tree <span class="note">(--ax)</span></div><div class="s">Send role · label · centre for up to 30 macОS UI elements. Slower on Chrome (~2.5 s).</div></div>
       <label class="switch"><input id="p_ax" type="checkbox"><span></span></label></div>
+    <div class="row-toggle"><div><div class="t">Pause when the pointer moves</div><div class="s">If you move the mouse after one of its actions, the task pauses before the next step</div></div>
+      <label class="switch"><input id="p_pointer" type="checkbox"><span></span></label></div>
     <div class="row-toggle"><div><div class="t">Decision model <span class="note">(--decider)</span></div><div class="s">After a round of actions, a cheap judge looks at the screen and answers DONE / CONTINUE</div></div>
       <label class="switch"><input id="d_enabled" type="checkbox"><span></span></label></div>
     <div class="grid" style="margin-top:12px">
@@ -191,6 +194,7 @@ function fill(c) {
   $('v_base').value = c.voice.base_url || '';
   $('v_lang').value = c.voice.language || '';
   $('v_seconds').value = c.voice.seconds;
+  $('v_silence').value = c.voice.silence_ms === undefined ? 1200 : c.voice.silence_ms;
   $('v_record').value = c.voice.record_command || '';
   $('v_autosend').checked = !!c.voice.auto_send;
   $('v_key_state').textContent = c.voice.api_key_set ? 'set ✓' : 'falls back to planner key';
@@ -202,6 +206,7 @@ function fill(c) {
   $('p_self').value = c.self_knowledge;
   $('p_ax').checked = !!c.ax_summary;
   $('p_nofast').checked = !!c.no_fast_path;
+  $('p_pointer').checked = c.pointer_interrupt !== false;
   $('d_enabled').checked = !!c.decider.enabled;
   $('d_model').value = c.decider.model || '';
   $('d_base').value = c.decider.base_url || '';
@@ -242,10 +247,10 @@ function collect() {
       max_tokens: num('m_max_tokens'), timeout_secs: num('m_timeout'), temperature: num('m_temp') },
     voice: { api: $('v_api').value, model: $('v_model').value.trim(), base_url: $('v_base').value.trim(),
       api_key: $('v_key').value, language: $('v_lang').value.trim(), seconds: num('v_seconds'),
-      auto_send: $('v_autosend').checked, record_command: $('v_record').value },
+      silence_ms: num('v_silence'), auto_send: $('v_autosend').checked, record_command: $('v_record').value },
     policy: $('p_policy').value, max_steps: num('p_maxsteps'), screenshot_width: num('p_width'),
     history_steps: num('p_history'), self_knowledge: $('p_self').value, ax_summary: $('p_ax').checked,
-    no_fast_path: $('p_nofast').checked,
+    no_fast_path: $('p_nofast').checked, pointer_interrupt: $('p_pointer').checked,
     decider: { enabled: $('d_enabled').checked, model: $('d_model').value.trim(), base_url: $('d_base').value.trim(),
       api_key: $('d_key').value, max_tokens: num('d_maxtokens') },
     private_apps: splitList($('priv_apps').value), app_notes: parseNotes($('app_notes').value),

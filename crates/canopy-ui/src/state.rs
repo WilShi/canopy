@@ -216,6 +216,7 @@ impl UiState {
                 "language": cfg.voice.language,
                 "seconds": cfg.voice.seconds,
                 "auto_send": cfg.voice.auto_send,
+                "silence_ms": cfg.voice.silence_ms,
                 "record_command": cfg.voice.record_command,
             },
             "policy": cfg.policy,
@@ -225,6 +226,7 @@ impl UiState {
             "self_knowledge": cfg.self_knowledge,
             "ax_summary": cfg.ax_summary,
             "no_fast_path": cfg.no_fast_path,
+            "pointer_interrupt": cfg.pointer_interrupt,
             "extra_risky_phrases": cfg.extra_risky_phrases,
             "dangerous_keys": cfg.dangerous_keys,
             "decider": {
@@ -694,6 +696,9 @@ pub fn apply_config_patch(c: &mut Config, patch: &Value) -> std::result::Result<
         if let Some(x) = v.get("auto_send").and_then(Value::as_bool) {
             c.voice.auto_send = x;
         }
+        if let Some(x) = v.get("silence_ms").and_then(Value::as_u64) {
+            c.voice.silence_ms = (x as u32).min(10_000);
+        }
         if let Some(x) = v.get("record_command").and_then(Value::as_str) {
             c.voice.record_command = x.to_string();
         }
@@ -725,6 +730,9 @@ pub fn apply_config_patch(c: &mut Config, patch: &Value) -> std::result::Result<
     }
     if let Some(b) = obj.get("no_fast_path").and_then(Value::as_bool) {
         c.no_fast_path = b;
+    }
+    if let Some(b) = obj.get("pointer_interrupt").and_then(Value::as_bool) {
+        c.pointer_interrupt = b;
     }
 
     if let Some(a) = obj.get("app_notes").and_then(Value::as_object) {

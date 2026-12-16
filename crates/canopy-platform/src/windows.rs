@@ -26,6 +26,14 @@ mod win {
         pub fn GetForegroundWindow() -> isize;
         pub fn GetWindowTextW(hwnd: isize, buf: *mut u16, n: i32) -> i32;
         pub fn GetSystemMetrics(n_index: i32) -> i32;
+        pub fn GetCursorPos(p: *mut Point) -> i32;
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    pub struct Point {
+        pub x: i32,
+        pub y: i32,
     }
 }
 
@@ -301,6 +309,16 @@ fn mouse_click(x: i32, y: i32, button: &MouseButton, count: u32) -> Result<()> {
 impl Platform for WindowsPlatform {
     fn name(&self) -> &'static str {
         "windows"
+    }
+
+    fn cursor_position(&self) -> Option<(i32, i32)> {
+        let mut p = win::Point::default();
+        let ok = unsafe { win::GetCursorPos(&mut p) };
+        if ok != 0 {
+            Some((p.x, p.y))
+        } else {
+            None
+        }
     }
 
     fn doctor(&self) -> Vec<(String, bool, String)> {

@@ -52,6 +52,7 @@ pub struct Engine<'a> {
     pub approver: &'a dyn Approver,
     pub sink: EventSink<'a>,
     pub cancel: Option<CancelFlag>,
+    pointer_anchor: std::sync::Mutex<Option<(i32, i32)>>,
 }
 
 impl<'a> Engine<'a> {
@@ -73,6 +74,7 @@ impl<'a> Engine<'a> {
             approver,
             sink,
             cancel: None,
+            pointer_anchor: std::sync::Mutex::new(None),
         }
     }
 
@@ -202,6 +204,27 @@ impl<'a> Engine<'a> {
                 }
             }
 
+            if self.cfg.pointer_interrupt {
+                if let Some(anchor) = *self.pointer_anchor.lock().unwrap() {
+                    if let Some(cur) = self.platform.cursor_position() {
+                        if pointer_moved(anchor, cur) {
+                            let reason = "paused: the user moved the pointer".to_string();
+                            self.emit(Event::Fail {
+                                reason: reason.clone(),
+                                steps: step,
+                            });
+                            return Ok(TaskReport {
+                                ok: false,
+                                summary: reason,
+                                steps: step,
+                                executed: executed_total,
+                                via: "model".into(),
+                            });
+                        }
+                    }
+                }
+            }
+
             step += 1;
             self.emit(Event::Step {
                 index: step,
@@ -232,6 +255,7 @@ impl<'a> Engine<'a> {
             let messages: Vec<Message> =
                 build_messages(&system, goal, step, &obs, &history, detail);
 
+            let executed_before_round = executed_total;
             let mut linebuf = LineBuffer::new();
             let mut step_results: Vec<String> = Vec::new();
             let mut terminal: Option<Command> = None;
@@ -334,6 +358,11 @@ impl<'a> Engine<'a> {
                     executed: executed_total,
                     via: "model".into(),
                 });
+            }
+
+            // Pointer interrupt: remember where our own actions left the cursor.
+            if self.cfg.pointer_interrupt && executed_total > executed_before_round {
+                *self.pointer_anchor.lock().unwrap() = self.platform.cursor_position();
             }
 
             // Look again; the difference is the feedback the next prompt carries.
@@ -669,5 +698,23 @@ mod tests {
         let sink = |_: &Event| {};
         let engine = Engine::new(&p, &client, &c, &ApproveAll, &sink);
         assert!(engine.run("   ").is_err());
+    }
+}
+
+/// True when the pointer moved away from where our last action left it.
+/// The threshold avoids firing on trackpad jitter.
+pub fn pointer_moved(anchor: (i32, i32), current: (i32, i32)) -> bool {
+    (anchor.0 - current.0).abs() > 14 || (anchor.1 - current.1).abs() > 14
+}
+
+#[cfg(test)]
+mod pointer_tests {
+    use super::pointer_moved;
+
+    #[test]
+    fn pointer_moved_uses_a_jitter_threshold() {
+        assert!(!pointer_moved((100, 100), (105, 96)));
+        assert!(pointer_moved((100, 100), (130, 100)));
+        assert!(pointer_moved((100, 100), (100, 60)));
     }
 }

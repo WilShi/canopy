@@ -77,3 +77,11 @@ Where we lose time / quality:
     re-plans (OpenDive/Skydive style).
 11. **Benchmark harness** — a repeatable 5-task latency scorecard (fast path, observe, round,
     2-step) so each optimisation is measured, like Opensky's docs/latency.md.
+
+
+### Done in 0.7.0
+
+- screenshots default to 720 (332 image tokens) + direct JPEG capture
+- voice auto-stops on silence (ffmpeg silencedetect, voice.silence_ms)
+- pointer interrupt: moving the mouse pauses before the next step
+- scripts/bench.py latency scoreboard
