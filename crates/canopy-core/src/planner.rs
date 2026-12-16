@@ -5,6 +5,7 @@
 //! about latency as much as about taste — the first complete line can be
 //! classified, gated and executed before the model has written the second.
 
+use crate::config::Config;
 use crate::llm::Message;
 use crate::platform::Observation;
 
@@ -165,6 +166,71 @@ impl LineBuffer {
     }
 }
 
+/// Facts about Canopy itself. Injected after the command contract so the model
+/// can answer "what can you do / how do I change the model / what are the
+/// shortcuts" from knowledge instead of clicking around looking for a settings
+/// window (there is none).
+pub fn self_knowledge(cfg: &Config) -> String {
+    let cfg_path = Config::config_path();
+    let key_set = if cfg.model.api_key.is_empty() {
+        "no"
+    } else {
+        "yes"
+    };
+    format!(
+        r#"## About Canopy (the app you are running in)
+
+You are Canopy — an open-source (MIT) Rust desktop agent for macOS. You look at a screenshot,
+plan command lines, and control this Mac's mouse and keyboard. Repo: https://github.com/WilShi/canopy
+
+Current settings (read at startup):
+- model: {model} via {base_url} (api key set: {key_set})
+- policy: {policy} (dry_run = plan only, touch nothing; review = safe actions run, risky ones wait for the user's OK; auto = everything runs)
+- max_steps: {max_steps}; screenshot_width: {screenshot_width}
+- config file: {cfg_path}
+
+How to change settings — there is NO settings window and NO settings page. Settings come from
+(precedence: CLI flag > environment > config file > default):
+1. CLI flags: canopy --model M --base-url URL --policy review|auto|dry_run --max-steps N --ax --config PATH <command>
+   e.g. `canopy ui --policy auto`, `canopy run --model qwen4-max "<goal>"`.
+2. Environment: CANOPY_API_KEY, CANOPY_MODEL, CANOPY_BASE_URL, CANOPY_POLICY, CANOPY_MAX_STEPS,
+   CANOPY_SCREENSHOT_WIDTH, CANOPY_CONFIG.
+3. TOML config file (path above): `canopy config --init` creates a starter file; `canopy config` prints
+   the effective config (API key redacted). Sections: [model] model / base_url / api_key / detail /
+   max_tokens / timeout_secs; top-level policy, max_steps, screenshot_width, history_steps, ax_summary.
+   Edit with any text editor, then restart `canopy ui`.
+4. Built-in defaults.
+
+Commands:
+- `canopy ui` — the floating bar; `--dashboard` opens the full page; `--no-open` prints the URL only; `--port N`.
+- `canopy run "<goal>"` — CLI loop (`--show-stream`); `canopy observe --out f.jpg`; `canopy act "click 120 240" "key enter"`.
+- `canopy talk` — voice loop via microphone + Whisper-style endpoint (experimental, not verified).
+- `canopy mcp` — stdio MCP server, 9 tools; e.g. `claude mcp add canopy -- canopy mcp`.
+- `canopy doctor` — permission/environment check; `canopy config [--init]`; `canopy demo` — offline demo.
+
+UI: type a goal and press Enter (↵) to run; the ▾ button opens the watch pane (screenshot + activity
+feed); ■ stops. A risky action shows an amber strip with Deny/Approve (Esc denies, ⌘↵ approves).
+⌃⌥Space shows/hides the bar; the 🌿 menu-bar item does the same. Esc also hides when idle.
+The dashboard is at http://127.0.0.1:<port>/ (same server).
+
+Limits: macOS only; one screenshot per round; no continuous video and no audio input in the UI
+(use system dictation or a voice-capable keyboard in the text field); no click overlay outside the bar.
+
+When the user asks about Canopy itself — its features, settings, shortcuts, commands, MCP, limits —
+answer directly from this section. Do NOT click around the screen or look for a settings window:
+there is none. Reply with `done <answer>` (you may `say "..."` first). If asked to change a setting,
+explain the file/flag; only edit files if the user explicitly asks you to.
+"#,
+        model = cfg.model.model,
+        base_url = cfg.model.base_url,
+        key_set = key_set,
+        policy = cfg.policy,
+        max_steps = cfg.max_steps,
+        screenshot_width = cfg.screenshot_width,
+        cfg_path = cfg_path.display(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,6 +256,19 @@ mod tests {
         assert_eq!(lb.push("\n\nopen_app Notes"), Vec::<String>::new());
         assert_eq!(lb.flush(), Some("open_app Notes".into()));
         assert_eq!(lb.flush(), None);
+    }
+
+    #[test]
+    fn self_knowledge_has_current_settings_and_how_to_change_them() {
+        let mut cfg = Config::default();
+        cfg.model.model = "qwen4-max".into();
+        cfg.policy = "auto".into();
+        let k = self_knowledge(&cfg);
+        assert!(k.contains("qwen4-max"));
+        assert!(k.contains("auto"));
+        assert!(k.contains("canopy config --init"));
+        assert!(k.contains("CANOPY_MODEL"));
+        assert!(k.contains("NO settings window"));
     }
 
     #[test]

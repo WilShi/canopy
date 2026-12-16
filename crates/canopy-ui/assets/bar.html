@@ -176,6 +176,7 @@ function render() {
   $('runBtn').classList.toggle('hidden', busy);
   $('goal').disabled = busy;
   $('watchBtn').classList.toggle('hidden', !(t && t.events && t.events.length));
+  $('watchBtn').textContent = showPanel ? '▴' : '▾';
 
   var c = S.confirm;
   $('confirm').classList.toggle('hidden', !c);
@@ -187,7 +188,12 @@ function render() {
   $('card').className = 'card' + (c ? ' waiting' : (st === 'done' ? ' done' : ''));
 
   var sub = $('sub');
-  if (st === 'idle' || !t) { sub.classList.add('hidden'); }
+  if (st === 'idle' && S.api_key_set === false) {
+    sub.classList.remove('hidden');
+    sub.className = 'sub err';
+    $('subStep').textContent = 'NO KEY';
+    $('subText').textContent = 'No API key set — run: canopy config --init · or set CANOPY_API_KEY';
+  } else if (st === 'idle' || !t) { sub.classList.add('hidden'); }
   else {
     sub.classList.remove('hidden');
     sub.className = 'sub';
@@ -225,15 +231,16 @@ async function refresh() {
   try {
     var r = await fetch('/api/state');
     var s = await r.json();
-    var old = S;
     S = s;
     var st = s.status || 'idle';
-    if (st === 'idle' && prevStatus && prevStatus !== 'idle') $('goal').value = '';
-    if (prevStatus && prevStatus !== 'idle' && st === 'idle') $('goal').value = '';
-    if ((prevStatus === 'running' || prevStatus === 'waiting_confirmation') && st !== 'running' && st !== 'waiting_confirmation') {
+    var wasBusy = prevStatus === 'running' || prevStatus === 'waiting_confirmation';
+    var isBusy = st === 'running' || st === 'waiting_confirmation';
+    if (wasBusy && !isBusy) {
+      // The input was disabled while busy, which drops keyboard focus.
+      // Put the caret back so the next goal can be typed straight away.
       $('goal').value = '';
-      showPanel = false;
       lastRenderKey = '';
+      setTimeout(function () { $('goal').focus(); }, 40);
     }
     prevStatus = st;
     render();
@@ -268,7 +275,14 @@ document.addEventListener('DOMContentLoaded', function () {
   $('stopBtn').addEventListener('click', stopTask);
   $('approveBtn').addEventListener('click', function () { answer(true); });
   $('denyBtn').addEventListener('click', function () { answer(false); });
-  $('watchBtn').addEventListener('click', function () { showPanel = !showPanel; render(); });
+  $('watchBtn').addEventListener('click', function () {
+    showPanel = !showPanel;
+    render();
+    if (showPanel) {
+      fetch('/api/observe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        .then(function () { return refresh(); }).catch(function () {});
+    }
+  });
 
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') {

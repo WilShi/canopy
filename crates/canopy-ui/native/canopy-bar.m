@@ -18,6 +18,15 @@
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
 
+// Without this, the first click on an inactive panel only activates it and is
+// swallowed: the user has to click Deny/Approve/Stop twice. Accepting the first
+// mouse is what a floating palette should do.
+@interface BarWebView : WKWebView
+@end
+@implementation BarWebView
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
+@end
+
 @interface AppDelegate : NSObject <NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate>
 @property (strong) BarPanel *panel;
 @property (strong) WKWebView *web;
@@ -74,7 +83,7 @@ static OSStatus hotKeyHandler(EventHandlerCallRef ref, EventRef ev, void *ud) {
     [ucc addScriptMessageHandler:self name:@"canopy"];
     cfg.userContentController = ucc;
 
-    self.web = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 560, 56) configuration:cfg];
+    self.web = [[BarWebView alloc] initWithFrame:NSMakeRect(0, 0, 560, 56) configuration:cfg];
     self.web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     self.web.navigationDelegate = self;
     @try { [self.web setValue:@NO forKey:@"drawsBackground"]; } @catch (NSException *e) {}

@@ -26,6 +26,8 @@
   [Development](#development) · [FAQ](#faq) · [Credits](#credits) · [License](#license)
 
 > **New in 0.2.0** — the compact floating bar: `canopy ui` docks a 560 pt Skydive-style bar at the bottom of your screen. [See it →](#the-window-canopy-ui)
+>
+> **New in 0.2.1** — the model now knows Canopy's own settings, commands and shortcuts (ask it how to change the model), and the bar fixes the UX issues from a live trial: focus returns to the input after a task, the first click after switching apps is no longer swallowed, the watch pane refreshes its screenshot, and missing API keys show a hint.
 
 ## What it is
 
@@ -99,6 +101,7 @@ canopy ui --dashboard  # the full-page dashboard in a Chrome app window (optiona
 - **⌃⌥Space** shows or hides the bar from anywhere; the 🌿 menu-bar item does the same (and quits).
 - The bar is a borderless, always-on-top AppKit panel (does not steal focus, drag it by its
   background). It resizes itself to its content and remembers its bottom edge.
+- **Ask it about itself**: the system prompt carries an `About Canopy` block (current model/policy/config path, how to change them, commands, shortcuts, limits) — "how do I change the model?" is answered directly, with no clicking around.
 - The safety level is the one you launched with: `--policy review` (default), `auto` or `dry_run`
   (e.g. `canopy ui --policy auto`).
 - When the bar is not built, `canopy ui` falls back to the dashboard page; build the native

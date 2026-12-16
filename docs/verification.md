@@ -304,3 +304,35 @@ Not separately exercised: the ▾ watch pane by real mouse click (rendering chec
 keyboard-approve shortcut.
 
 GitHub Actions [run 49716562433](https://github.com/WilShi/canopy/actions/runs/49716562433):\n`test (ubuntu-latest)` and `test (macos-latest)` both **success** (fmt, clippy, 49 tests).
+
+
+---
+
+## 11. UI usability pass (0.2.1)
+
+After a live trial the user reported that the model did not know Canopy's own settings, and that
+some interactions were awkward. This pass re-tested the bar with real CGEvent input on the
+sandbox page and fixed what it found.
+
+| Check | Result |
+|---|---|
+| Ask "怎么改模型和其他设置？" → **1 step, 0 actions**, answers with config path, 3 ways to change, env vars | pass |
+| `scroll down` + Enter → done; then type the next goal **without clicking** → t2 `向下滚动` done | pass (was: focus lost) |
+| `▾` opens the watch pane (screenshot + feed), toggles to `▴`; opening fires /api/observe (rev 4→5) | pass (was: stale screenshot) |
+| One click on **Deny** while Chrome is frontmost → `confirm denied` | pass after fix (was swallowed → 2 clicks) |
+| `Esc` denies a pending confirmation | pass (`confirm denied` → next step) |
+| **■ Stop** cancels the waiting task → `cancelled` | pass |
+| `⌃⌥Space` hide/show | pass (previous build; code unchanged) |
+| Missing API key hint in the bar (`NO KEY`) | rendered, not exercised with a real missing key |
+| `cargo test --workspace` | **50 pass** (32 core + 4 SSE + 6 MCP + 3 key-combo + 5 UI-state) |
+
+Found and fixed in this pass:
+
+- the model had no knowledge of Canopy itself → added `self_knowledge(cfg)` to the system prompt:
+  current model/policy/config path, how to change settings, CLI, shortcuts, limits; it now replies
+  `done ...` in 1 step with 0 actions instead of hunting for a non-existent settings window
+- input lost keyboard focus after a task (it is disabled while busy) → refocus on completion
+- first click on an inactive bar was swallowed (`WKWebView.acceptsFirstMouse` defaults to NO) →
+  a `BarWebView` subclass now accepts the first mouse
+- the watch pane showed a stale screenshot after fast-path tasks → opening it triggers /api/observe
+- `▾` did not change to `▴` when open; no hint when no API key is set

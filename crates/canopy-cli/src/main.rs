@@ -37,7 +37,7 @@ struct Cli {
     /// Ask System Events for a short accessibility summary on every look.
     #[arg(long, global = true)]
     ax: bool,
-    /// Path to config.toml (default ~/.config/canopy/config.toml).
+    /// Path to config.toml (default: macOS ~/Library/Application Support/canopy/config.toml).
     #[arg(long, global = true)]
     config: Option<String>,
     #[command(subcommand)]

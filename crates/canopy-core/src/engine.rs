@@ -10,7 +10,7 @@ use crate::config::Config;
 use crate::event::*;
 use crate::intent::IntentRouter;
 use crate::llm::{Client, Message};
-use crate::planner::{build_messages, system_prompt, HistoryStep, LineBuffer};
+use crate::planner::{build_messages, self_knowledge, system_prompt, HistoryStep, LineBuffer};
 use crate::platform::{Observation, Platform};
 use crate::policy::{Gate, PolicyMode};
 use anyhow::Result;
@@ -186,7 +186,11 @@ impl<'a> Engine<'a> {
                 max: self.cfg.max_steps,
             });
 
-            let system = system_prompt(obs.width, obs.height, self.platform.name());
+            let system = format!(
+                "{}\n\n{}",
+                system_prompt(obs.width, obs.height, self.platform.name()),
+                self_knowledge(self.cfg)
+            );
             let messages: Vec<Message> = build_messages(&system, goal, step, &obs, &history);
 
             let mut linebuf = LineBuffer::new();

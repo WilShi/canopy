@@ -26,6 +26,8 @@
   [致谢](#致谢) · [License](#license)
 
 > **0.2.0 新增** —— 小巧的悬浮条：`canopy ui` 在屏幕底部停一条 560 pt 的 Skydive 式浮条。[去看看 →](#界面canopy-ui)
+>
+> **0.2.1 新增** —— 模型现在知道 Canopy 自己的设置、命令和快捷键（可以问它怎么改模型）；浮条修了实测里发现的交互问题：任务完成后焦点回到输入框、切过 App 后第一次点击不再被吞、watch 面板截图会刷新、没配 API key 会有提示。
 
 ## 它是什么
 
@@ -94,6 +96,7 @@ canopy ui --dashboard  # 全页 dashboard（可选，Chrome app 窗口）
   你不点，什么都不会发生；`Esc` 拒绝，`⌘↵` 批准。
 - **⌃⌥Space** 随时显示/隐藏浮条；菜单栏的 🌿 图标也一样（还能退出）。
 - 浮条是无边框、置顶的 AppKit 面板（不抢焦点，可以拖）。它按内容自动改高度，底边不动。
+- **可以问它关于自己**：system prompt 里带了一段 `About Canopy`（当前模型/策略/配置文件路径、怎么改、命令、快捷键、限制）——问「怎么改模型」它会直接答，不会去翻不存在的设置页。
 - 安全级别就是启动时给的：`--policy review`（默认）、`auto`、`dry_run`（如 `canopy ui --policy auto`）。
 - 还没编译原生浮条时，`canopy ui` 会退回到 dashboard 页面；编译：`bash scripts/build_bar.sh`
   （用 `clang`，不需要 Swift 工具链）。

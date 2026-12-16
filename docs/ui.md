@@ -49,6 +49,15 @@ it, can be dragged by its background, and stays visible when other apps are acti
 (`hidesOnDeactivate = NO` — otherwise a panel disappears the moment you switch apps).
 A 🌿 `NSStatusItem` sits in the menu bar and a Carbon global hotkey handles `⌃⌥Space`.
 
+### Asking Canopy about itself
+
+The system prompt includes an `About Canopy` block with the current settings (model, policy,
+config file path), how to change them (CLI flag > env > config.toml), the command list, the UI
+shortcuts and the limits. "How do I change the model?" is therefore answered directly
+(1 step, 0 actions) instead of the model hunting for a settings window — there is none.
+
+When no API key is configured, the idle bar shows a `NO KEY` hint with the command to fix it.
+
 ### Building the bar
 
 ```bash
