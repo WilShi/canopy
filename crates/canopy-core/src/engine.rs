@@ -157,7 +157,7 @@ impl<'a> Engine<'a> {
     }
 
     fn run_model_loop(&self, goal: &str) -> Result<TaskReport> {
-        let mut obs = self.observe(self.cfg.screenshot_width)?;
+        let mut obs = self.observe(self.cfg.screenshot_width, false)?;
         let mut history: Vec<HistoryStep> = Vec::new();
         let mut executed_total = 0usize;
         let mut step: u32 = 0;
@@ -294,8 +294,15 @@ impl<'a> Engine<'a> {
             }
 
             // Look again; the difference is the feedback the next prompt carries.
-            let next = self.observe(self.cfg.screenshot_width)?;
+            let next = self.platform.observe(self.cfg.screenshot_width)?;
             let changed = next.fingerprint != obs.fingerprint;
+            self.emit(Event::Observe {
+                width: next.width,
+                height: next.height,
+                ms: next.took_ms,
+                app: next.frontmost_app.clone(),
+                changed,
+            });
             history.push(HistoryStep {
                 plan: plan_text.trim().to_string(),
                 results: step_results.clone(),
@@ -325,7 +332,7 @@ impl<'a> Engine<'a> {
         })
     }
 
-    fn observe(&self, max_width: u32) -> Result<Observation> {
+    fn observe(&self, max_width: u32, changed: bool) -> Result<Observation> {
         let t = std::time::Instant::now();
         let obs = self.platform.observe(max_width)?;
         self.emit(Event::Observe {
@@ -333,7 +340,7 @@ impl<'a> Engine<'a> {
             height: obs.height,
             ms: t.elapsed().as_millis(),
             app: obs.frontmost_app.clone(),
-            changed: false,
+            changed,
         });
         Ok(obs)
     }

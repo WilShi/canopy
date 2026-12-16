@@ -1,58 +1,82 @@
-# Canopy
+# 🌿 Canopy
 
 **Talk to your Mac.** An open-source, Rust take on real-time computer use — the idea behind [OpenAI's Skydive](https://openai.com/index/meet-skydive/), rebuilt as one binary, a tiny command language, and an MCP server any agent can drive.
 
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
+[![Tests](https://img.shields.io/badge/tests-44%20offline-informational.svg)](#verification)
 
 **Screenshot → plan → act → screenshot**, in a loop. Simple commands never touch a model. Risky actions go through a deterministic gate. Everything streams, so the first click fires while the model is still writing the second command.
 
 <sub>English · [简体中文](README.zh-CN.md)</sub>
 
-```text
-$ canopy run "find the 3rd image in the gallery and download it"
+![A real Canopy run: vision loop with qwen4-max](docs/assets/terminal-run.png)
 
-canopy · model gpt-5.2 · policy review · max steps 12
-goal: find the 3rd image in the gallery and download it
-step 1/12
-  observe 1440x936 in 321 ms · app Safari · changed=false
-  > scroll down 6
-  ok scroll down 6  (9 ms, scrolled down 6)
-  > click 512 318
-  ok click 512 318  (14 ms, clicked 512,318)
-  ...
-✓ downloaded the 3rd image
-```
+<sub>A real run, 2026-12-16 — qwen4-max sees the page, clicks the text field, types "hello canopy", clicks Submit, reads the confirmation, and says done. 6.54 s wall time. Full evidence: [docs/verification.md](docs/verification.md).</sub>
 
 ---
 
+## Contents
+
+- [What it is](#what-it-is) · [Why another one?](#why-another-one) · [Screenshots](#screenshots) ·
+  [Quick start](#quick-start) · [Commands](#commands) · [The command language](#the-command-language) ·
+  [How it works](#how-it-works) · [Safety](#safety) · [MCP](#mcp-let-another-agent-drive-canopy) ·
+  [Verification](#verification) · [Limitations](#limitations) · [Roadmap](#roadmap) ·
+  [Development](#development) · [FAQ](#faq) · [Credits](#credits) · [License](#license)
+
+## What it is
+
+Canopy lets a model **look at your screen and use your Mac**, while you watch:
+
+- **It sees**: a downscaled screenshot (1440×936), the frontmost app, an optional accessibility line.
+- **It plans**: the model answers with a handful of plain-text lines — `click 512 318`, `type "hello"`, `done`.
+- **It acts**: real CGEvent mouse and keyboard, `open_app`, `open_url`, `say`.
+- **It loops**: after each round a fresh screenshot is compared with the old one; `SCREEN CHANGED` / `SCREEN UNCHANGED` go back into the prompt.
+- **It stops**: on `done`, `fail`, `max_steps`, cancellation, or when you refuse a risky action.
+
+Everything is one Rust binary. No Electron app, no Python venv, no Swift target. It is a CLI first and a **stdio MCP server** second — so any agent (DeepSeek Harness, Claude Code, Codex, Cursor…) can call it.
+
 ## Why another one?
 
-Skydive's speed comes from OpenAI's private stack: a live video feed of the desktop plus microphone audio going straight into a model. You cannot buy that channel through a public API — the open-source clones that appeared in the 48 hours after launch all came to the same conclusion and built the same thing instead:
+Skydive's speed comes from OpenAI's private stack: a live video feed of the desktop plus microphone audio going straight into a model. You cannot buy that channel through a public API — the open-source clones that appeared in the 48 hours after launch ([Freefall](https://github.com/walidboulanouar/freefall), [localdive](https://github.com/EschatiaLabs/localdive), [Opensky](https://github.com/saadkamal/opensky), [OpenSky](https://github.com/icodehq/opensky)) all came to the same conclusion, and all built the same thing instead:
 
-- look on demand (one screenshot per model round),
-- **answer simple requests without looking at all** (local intent routing),
-- stream a plan **one command per line** and execute the line the moment it is complete,
-- put a deterministic gate in front of every action.
+1. look on demand (one screenshot per model round),
+2. **answer simple requests without looking at all** (local intent routing),
+3. stream a plan **one command per line**, executing each line the moment it is complete,
+4. put a deterministic gate in front of every action.
 
 Canopy is that architecture in Rust. It is not a Skydive clone in speed; it is a clean, auditable, dependency-light implementation you can run from a terminal or wire into any MCP client.
 
-| | Canopy | A Swift/Python desktop app clone | Skydive |
+| | Canopy | Swift/Python desktop clone | Skydive |
 |---|---|---|---|
-| Form factor | 1 binary: CLI + MCP stdio server | app + runtime | ChatGPT desktop app |
+| Form factor | 1 binary: CLI + stdio MCP server | app + runtime | ChatGPT desktop app |
 | Engine tests run without a screen | ✅ | usually no | — |
 | macOS only | yes (v0.1) | yes | yes |
-| Continuous video / realtime audio | ❌ (public APIs can't) | ❌ | ✅ |
+| Continuous video / realtime audio | ❌ (public APIs don't offer it) | ❌ | ✅ |
 | Fast path without a model | ✅ English + 中文 | ✅ | n/a |
-| Safety gate | deterministic classifier + confirm | varies | vendor safety stack |
+| Safety gate | deterministic classifier + confirm queue | varies | vendor safety stack |
 | License | MIT | MIT / Apache-2.0 | closed |
 
-See [docs/design-notes.md](docs/design-notes.md) for the reading notes behind this — Freefall, localdive, Opensky, OpenSky — and exactly what was borrowed from whom.
+Read the notes behind this: [docs/design-notes.md](docs/design-notes.md).
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Architecture](docs/assets/architecture.png) | ![Sandbox page](docs/assets/sandbox.png) |
+| **The loop in one picture.** IntentRouter first; on a miss, observe → LLM stream → gate → execute → look again. | **The E2E sandbox page.** A local page with six input tasks; the page records each event via `fetch()`, so success is asserted from data, not from screenshots. |
+| ![canopy doctor](docs/assets/doctor.png) | ![Terminal run](docs/assets/terminal-run.png) |
+| **`canopy doctor`** — the permission/environment check you run first. | **A real vision-model run.** qwen4-max, 2 steps, 6.54 s. |
+
+None of these screenshots contain personal data: the terminal images are rendered from
+sanitised text, and the sandbox page is a local file. The real-desktop testing also used a
+fresh Chrome profile with an app window at (0,0) — see [docs/verification.md](docs/verification.md).
 
 ## Quick start
 
-Requirements: macOS 14+, Rust **1.78+**, Xcode Command Line Tools (for the Swift toolchain's linker). macOS only for the platform layer; the engine and MCP server build everywhere.
+Requirements: macOS 14+, Rust **1.78+**, Xcode Command Line Tools. The engine and the MCP
+server build on other platforms; the platform layer is macOS.
 
 ```bash
 git clone https://github.com/WilShi/canopy && cd canopy
@@ -60,7 +84,8 @@ cargo build --release
 ./target/release/canopy doctor
 ```
 
-`canopy doctor` tells you what is missing. You need two permissions in **System Settings → Privacy & Security**:
+`canopy doctor` tells you what is missing. You need two permissions in
+**System Settings → Privacy & Security**:
 
 - **Screen Recording** — for `screencapture`
 - **Accessibility** — for synthetic mouse/keyboard input
@@ -68,13 +93,13 @@ cargo build --release
 Then:
 
 ```bash
-# 1. config: $HOME/Library/Application Support/canopy/config.toml
+# 1. config: ~/Library/Application Support/canopy/config.toml
 ./target/release/canopy config --init
 
 # 2. a model: any OpenAI-compatible chat endpoint with vision
 export CANOPY_API_KEY=sk-...
-export CANOPY_MODEL=gpt-5.2                      # optional
-export CANOPY_BASE_URL=https://api.openai.com/v1 # or OpenRouter / Ollama / LM Studio
+export CANOPY_MODEL=gpt-5.2                       # optional
+export CANOPY_BASE_URL=https://api.openai.com/v1  # or DashScope / OpenRouter / Ollama / LM Studio
 
 # 3. look around (no key needed)
 ./target/release/canopy observe --out /tmp/screen.jpg
@@ -83,14 +108,19 @@ export CANOPY_BASE_URL=https://api.openai.com/v1 # or OpenRouter / Ollama / LM S
 ./target/release/canopy run "open Calendar and check whether I have a meeting at 3pm"
 ```
 
-Install the binary on your PATH with `cargo install --path crates/canopy-cli`.
+Install on your PATH with `cargo install --path crates/canopy-cli`.
+A prebuilt macOS arm64 tarball is on the [releases page](https://github.com/WilShi/canopy/releases).
 
-### Commands
+> The verification for this release used **qwen4-max** through DashScope's OpenAI-compatible
+> endpoint. Any vision-capable chat model that accepts `image_url` content and streams
+> `choices[].delta.content` should work.
+
+## Commands
 
 | Command | What it does |
 |---|---|
 | `canopy run "<goal>"` | Screenshot → plan → act loop until `done` |
-| `canopy observe --out f.jpg` | Take a screenshot, print size / frontmost app / fingerprint |
+| `canopy observe --out f.jpg` | Take a screenshot; print size / frontmost app / fingerprint |
 | `canopy act "click 120 240" "key enter"` | Run explicit command lines through the gate |
 | `canopy talk` | Voice loop: record → Whisper-compatible transcription → run |
 | `canopy mcp` | MCP server on stdin/stdout |
@@ -98,11 +128,16 @@ Install the binary on your PATH with `cargo install --path crates/canopy-cli`.
 | `canopy config [--init]` | Print effective config (key redacted) / write a starter file |
 | `canopy demo` | Offline scripted transcript (no network, no screen) |
 
-Global flags: `--model`, `--base-url`, `--policy dry_run|review|auto`, `--max-steps N`, `--ax` (add a short accessibility summary), `--config PATH`.
+Global flags: `--model`, `--base-url`, `--policy dry_run|review|auto`, `--max-steps N`,
+`--ax` (add a short accessibility summary), `--config PATH`.
+
+`canopy run --show-stream` also prints each plan line, the gate decision and each observation
+(that is what the screenshot above shows).
 
 ## The command language
 
-Plans are plain text, **one command per line**. The parser strips code fences and list markers, ignores prose, and refuses to guess on malformed commands.
+Plans are plain text, **one command per line**. The parser strips code fences and list markers,
+ignores prose, and refuses to guess on malformed commands.
 
 ```text
 click 512 318 [left|right|middle]
@@ -120,7 +155,45 @@ done <one-line summary>
 fail <reason>
 ```
 
-Coordinates are pixels in the **screenshot you were shown** (the engine attaches exactly one image per round; earlier screens are summarized as `SCREEN CHANGED` / `SCREEN UNCHANGED`). The platform maps them back to display points.
+Coordinates are pixels in the **screenshot you were shown** (the engine attaches exactly one
+image per round; earlier screens are summarized as `SCREEN CHANGED` / `SCREEN UNCHANGED`).
+The platform maps them back to display points.
+
+## How it works
+
+```
+goal → IntentRouter (no model, no screenshot) ──hit──▶ gate → act
+         │ miss
+         ▼
+   observe (screencapture → sips → JPEG data URL + frontmost app + fingerprint)
+         ▼
+   LLM stream ── line complete ──▶ parse → gate → confirm? → execute → log
+         ▼
+   new screenshot → changed? → next round … until done | fail | max_steps
+```
+
+Four crates:
+
+| Crate | Role |
+|---|---|
+| `canopy-core` | command grammar, policy gate, intent router, prompt builder, SSE client, engine. **No platform code.** |
+| `canopy-platform` | macOS: `screencapture`+`sips`, `enigo` (CGEvent) for input, JXA for screen metrics / frontmost app, `say`. Stub elsewhere. |
+| `canopy-mcp` | stdio MCP server, task records, confirmation queue |
+| `canopy-cli` | the `canopy` binary: config, terminal approver, voice loop |
+
+More detail — prompt contract, streaming splitter, state machine: [docs/architecture.md](docs/architecture.md).
+
+### What has been measured
+
+On an Apple M3 / 24 GB / macOS 15.7.9 / 1470×956 pt @2x display:
+
+- `canopy observe` end to end from a shell: **265–380 ms** per look — includes process start,
+  `screencapture` (~180 ms), `sips` (~50 ms), JXA app+screen query (~120 ms).
+- Fast path `scroll down` / `copy` / `open Safari` (English or 中文): **0.20 s** wall,
+  **zero screenshots, zero model calls**.
+- Vision loop (qwen4-max): one click task 2.8–4.9 s; two-step type+submit 5.1–6.3 s; 6/6 trials passed.
+
+No speed claim larger than that. A model round is one screenshot + one LLM stream — nowhere near Skydive's 17×.
 
 ## Safety
 
@@ -138,9 +211,12 @@ What the classifier looks at:
 - `key enter` / `cmd+q` / `cmd+delete` → **sensitive** (enter can submit a form)
 - everything else → safe
 
-In review mode the CLI prompts on the terminal (`[y] approve · [n] deny · [s] stop`); over MCP the task pauses in `waiting_confirmation` and is answered by `canopy_confirm`.
+In review mode the CLI prompts on the terminal (`[y] approve · [n] deny · [s] stop`); over MCP
+the task pauses in `waiting_confirmation` and is answered by `canopy_confirm`.
 
-**Honest limits:** the gate is a substring classifier, not a semantic judge. Use `review` or `dry_run` on anything you care about. `canopy stop` / Ctrl-C is a between-steps check today, not a global hotkey.
+**Honest limits:** the gate is a substring classifier, not a semantic judge. Use `review` or
+`dry_run` on anything you care about. `canopy stop` / Ctrl-C is a between-steps check today,
+not a global hotkey.
 
 ## MCP: let another agent drive Canopy
 
@@ -168,49 +244,50 @@ Tools:
 | `canopy_doctor` | Permission / environment report |
 | `canopy_say` | Speak text with macOS `say` |
 
-This is the "big brain + reflex arc" pattern: your agent plans, Canopy looks at pixels and presses keys.
+This is the "big brain + reflex arc" pattern: your agent plans, Canopy looks at pixels and
+presses keys. A worked example is in [examples/README.md](examples/README.md).
 
-## How it works
+## Verification
 
-```
-goal → IntentRouter (no model, no screenshot) ──hit──▶ gate → act
-         │ miss
-         ▼
-   observe (screencapture → sips → JPEG data URL + frontmost app + fingerprint)
-         ▼
-   LLM stream ── line complete ──▶ parse → gate → confirm? → execute → log
-         ▼
-   new screenshot → changed? → next round … until done | fail | max_steps
-```
+All claims in this README were exercised on 2026-12-16; the full report is
+[docs/verification.md](docs/verification.md).
 
-Four crates:
-
-| Crate | Role |
+| Check | Result |
 |---|---|
-| `canopy-core` | command grammar, policy gate, intent router, prompt builder, SSE client, engine. **No platform code.** |
-| `canopy-platform` | macOS: `screencapture`+`sips`, `enigo` (CGEvent) for input, JXA for screen metrics / frontmost app, `say`. Stub elsewhere. |
-| `canopy-mcp` | stdio MCP server, task records, confirmation queue |
-| `canopy-cli` | the `canopy` binary: config, terminal approver, voice loop |
+| `cargo test --workspace` — 31 core + 4 SSE-loop + 6 MCP + 3 key-combo | **44 / 44 pass** |
+| `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` | clean |
+| Real macOS input against the sandbox page — click, double-click, right-click, CJK typing, Enter, scroll, drag | **8 / 8 pass** |
+| `open_url` / `open_app` / `wait` | pass |
+| Fast path `canopy run "scroll down"` | **0.20 s**, 0 screenshots, 0 model calls |
+| Safety gate — review deny / approve, risky typing blocked | pass |
+| Vision loop, `qwen4-max`: click 3/3, type+submit 3/3 | **6 / 6** |
+| Vision loop, `qwen3-vl-plus`: click passed once, type+submit failed twice on the same wrong coordinate | **1 / 3** — honest note below |
+| MCP: initialize / tools/list / act / background task / confirm flow / doctor | pass |
+| Error paths: missing key, bad key, empty goal, step exhaustion (exit 1 / 2) | pass |
+| GitHub Actions `ubuntu-latest`: build + test | pass (macOS runner was queued) |
+| `canopy talk` voice loop | **not exercised** |
 
-More detail: [docs/architecture.md](docs/architecture.md).
+The interesting failure: **qwen3-vl-plus** clicked `527 251` twice instead of the text field,
+then typed, pressed Enter (nothing focused), got no page event, and still reported "done".
+That is a model grounding error, not a loop bug — and a reminder to verify outcomes and
+prefer a stronger vision model. A weak model can self-report success.
 
-### What has been measured
+Reproduce the offline + sandbox parts yourself:
 
-- `canopy observe` end to end from a shell: **321 ms** — includes starting the process, `screencapture` (~180 ms), `sips` downscale/JPEG (~50 ms), JXA app+screen query (~120 ms). (Apple M3 Max, macOS 15.7, 1470×956 pt @2x → 1440×936 JPEG.)
-- Fast path `scroll down` / `copy` / `open Safari` (English or 中文): **zero screenshots, zero model calls** — the same reason Opensky measured a scroll at ~266 ms.
-- 44 tests, all offline: 31 core unit tests, 4 streaming-loop integration tests against a local SSE mock, 6 MCP tests, 3 key-combo tests.
-
-No speed claim larger than that. A model round is one screenshot + one LLM stream — nowhere near Skydive's 17×.
+```bash
+cargo test --workspace
+python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
+```
 
 ## Limitations
 
 - **macOS only.** The platform layer is macOS; the core engine, CLI parsing and MCP server build anywhere.
 - **No continuous video, no realtime audio.** Public model APIs don't offer that channel; a screenshot per round is the honest ceiling.
 - **No overlay window** (no "about to click here" annotation), no menu-bar app.
-- **Voice is cloud Whisper**, not local; requires ffmpeg and microphone permission.
+- **Voice is cloud Whisper**, not local; requires ffmpeg and microphone permission. `canopy talk` is experimental and was not verified in this round.
 - **Accessibility summary is shallow** (window title) and off by default (`--ax`).
-- **`canopy talk` is experimental** — the recording path depends on your terminal having microphone permission.
 - No global hotkey yet: cancellation is checked between steps.
+- **Model choice matters** — see the qwen3-vl-plus note above.
 
 ## Roadmap
 
@@ -227,22 +304,63 @@ No speed claim larger than that. A model round is one screenshot + one LLM strea
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
 cargo test --workspace          # 44 tests, no network, no screen
+python3 scripts/sandbox/e2e.py  # real macOS input E2E (Chrome required)
 ```
 
-Layout:
-
 ```
-crates/canopy-core/   grammar · gate · router · prompt · llm client · engine
-crates/canopy-platform/ macOS capture, input, JXA, doctor
-crates/canopy-mcp/    stdio JSON-RPC server
-crates/canopy-cli/    the canopy binary
-docs/                 architecture.md · design-notes.md
+crates/canopy-core/      grammar · gate · router · prompt · llm client · engine
+crates/canopy-platform/  macOS capture, input, JXA, doctor
+crates/canopy-mcp/       stdio JSON-RPC server
+crates/canopy-cli/       the canopy binary
+scripts/sandbox/         local page + server + E2E driver
+docs/                    architecture.md · design-notes.md · verification.md · assets/
 ```
 
-The integration test `crates/canopy-core/tests/streaming_loop.rs` starts a local
-TCP server that speaks SSE like an OpenAI-compatible provider and asserts that
-commands are executed **while the stream is still being read**, that garbage
-lines are skipped, and that a review-mode denial never reaches the platform.
+The integration test [crates/canopy-core/tests/streaming_loop.rs](crates/canopy-core/tests/streaming_loop.rs)
+starts a local TCP server that speaks SSE like an OpenAI-compatible provider and asserts that
+commands are executed **while the stream is still being read**, that garbage lines are
+skipped, and that a review-mode denial never reaches the platform.
+
+## FAQ
+
+**Is this OpenAI's Skydive?**
+No. Canopy is an independent, unaffiliated open-source project inspired by the launch post.
+Skydive is a closed ChatGPT/macOS feature.
+
+**Do I have to use OpenAI?**
+No — any OpenAI-compatible `/chat/completions` endpoint with vision and streaming. The
+verification used DashScope's `qwen4-max`; OpenRouter, Ollama and LM Studio work the same way.
+
+**Why isn't it as fast as Skydive's 17×?**
+Because the 17× comes from a private realtime video/audio inference channel, not from the
+prompt. Canopy chooses the reachable trade-off: local fast path for simple commands + one
+screenshot per model round. See [design-notes.md](docs/design-notes.md).
+
+**Can it work offline?**
+The fast path, `observe` and the sandbox tests are local. Planning needs a vision model
+endpoint — point `CANOPY_BASE_URL` at a local one (Ollama/LM Studio) for a fully offline loop.
+
+**What if the model clicks the wrong thing?**
+It happens (see the qwen3-vl-plus row in Verification). Use `review`/`dry_run`, a stronger
+vision model, a smaller `--max-steps`, and look at the transcript. `click` is cheap to undo;
+that is why consequential actions go through the gate.
+
+**Does it phone home?**
+No telemetry. The screenshot goes only to the model endpoint you configure.
+
+## Credits
+
+This stands on the shoulders of the open-source Skydive wave (December 2026):
+[Freefall](https://github.com/walidboulanouar/freefall),
+[localdive](https://github.com/EschatiaLabs/localdive),
+[Opensky](https://github.com/saadkamal/opensky),
+[OpenSky](https://github.com/icodehq/opensky) — plus earlier building blocks:
+[trycua/cua](https://github.com/trycua/cua), [UI-TARS-desktop](https://github.com/bytedance/UI-TARS-desktop),
+[Bytebot](https://github.com/bytebot-ai/bytebot), [screenpipe](https://github.com/screenpipe/screenpipe).
+
+Rust crates doing the heavy lifting: [enigo](https://github.com/enigo-rs/enigo) (CGEvent),
+[ureq](https://github.com/algesten/ureq), [clap](https://github.com/clap-rs/clap),
+[serde](https://github.com/serde-rs/serde).
 
 ## License
 

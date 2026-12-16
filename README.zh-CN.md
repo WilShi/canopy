@@ -1,45 +1,56 @@
-# Canopy
+# 🌿 Canopy
 
 **对你的 Mac 说话。** 一个用 Rust 写的开源「实时电脑操作」实现 —— 灵感来自 [OpenAI 的 Skydive](https://openai.com/index/meet-skydive/)，但做成了单文件二进制、一套很小的命令语言，以及任何 agent 都能接入的 MCP server。
 
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
+[![Tests](https://img.shields.io/badge/tests-44%20offline-informational.svg)](#验证)
 
 **截图 → 规划 → 执行 → 再截图**，一轮一轮来。简单命令完全不经过模型；有风险的动作要过一道确定性闸门。全程流式：模型还在写第二行，第一个点击就已经落下去了。
 
 <sub>[English](README.md) · 简体中文</sub>
 
-```text
-$ canopy run "找到图库里的第 3 张图片并下载"
+![一次真实的 Canopy 运行：qwen4-max 的视觉循环](docs/assets/terminal-run.png)
 
-canopy · model gpt-5.2 · policy review · max steps 12
-goal: 找到图库里的第 3 张图片并下载
-step 1/12
-  observe 1440x936 in 321 ms · app Safari · changed=false
-  > scroll down 6
-  ok scroll down 6  (9 ms, scrolled down 6)
-  > click 512 318
-  ok click 512 318  (14 ms, clicked 512,318)
-  ...
-✓ downloaded the 3rd image
-```
+<sub>2026-12-16 的真实运行 — qwen4-max 看着页面，点输入框、打 “hello canopy”、点 Submit、读到确认文字、报 done。全程 6.54 秒。完整证据：[docs/verification.md](docs/verification.md)。</sub>
 
 ---
+
+## 目录
+
+- [它是什么](#它是什么) · [为什么又写一个？](#为什么又写一个) · [截图](#截图) ·
+  [快速开始](#快速开始) · [子命令](#子命令) · [命令语言](#命令语言) ·
+  [工作原理](#工作原理) · [安全](#安全) · [MCP](#mcp让别的-agent-驱动-canopy) ·
+  [验证](#验证) · [局限](#局限) · [Roadmap](#roadmap) · [开发](#开发) · [FAQ](#faq) ·
+  [致谢](#致谢) · [License](#license)
+
+## 它是什么
+
+Canopy 让模型**看你的屏幕、用你的 Mac**，你在旁边看着：
+
+- **看**：一张缩小的截图（1440×936）、前台 App、可选的一行辅助功能摘要
+- **规划**：模型用几行纯文本回答 —— `click 512 318`、`type "hello"`、`done`
+- **动手**：真正的 CGEvent 鼠标键盘、`open_app`、`open_url`、`say`
+- **循环**：每轮结束重新截图、和上一张比指纹，`SCREEN CHANGED` / `SCREEN UNCHANGED` 写回下一轮提示
+- **停**：`done`、`fail`、`max_steps`、取消，或者你拒绝了有风险的动作
+
+全部是一个 Rust 二进制。没有 Electron app、没有 Python venv、没有 Swift target。它首先是个 CLI，其次是个 **stdio MCP server** —— 因此任何 agent（DeepSeek Harness、Claude Code、Codex、Cursor…）都能调它。
 
 ## 为什么又写一个？
 
 Skydive 的速度来自 OpenAI 的私有栈：把整块桌面的**实时视频流**加麦克风音频直接灌进模型。公开 API 买不到这条通道 —— Skydive 发布 48 小时内冒出来的那批开源复刻（[Freefall](https://github.com/walidboulanouar/freefall)、[localdive](https://github.com/EschatiaLabs/localdive)、[Opensky](https://github.com/saadkamal/opensky)、[OpenSky](https://github.com/icodehq/opensky)）不约而同得出同一个结论，然后不约而同做成了同一套东西：
 
-- 按需观察（每轮一张截图）
-- **简单请求根本不观察**（本地意图路由）
-- 规划按**一行一条命令**流式输出，写完一行就执行一行
-- 每个动作前面放一道**确定性安全闸门**
+1. 按需观察（每轮一张截图）
+2. **简单请求根本不观察**（本地意图路由）
+3. 规划按**一行一条命令**流式输出，写完一行就执行一行
+4. 每个动作前面放一道**确定性安全闸门**
 
 Canopy 就是这套架构的 Rust 版。它不承诺 Skydive 的速度，它提供的是一份干净、可审计、依赖极少的实现：终端能用，也能接进任意 MCP 客户端。
 
 | | Canopy | Swift/Python 桌面克隆 | Skydive |
 |---|---|---|---|
-| 形态 | 单二进制：CLI + MCP stdio server | app + runtime | ChatGPT 桌面 App |
+| 形态 | 单二进制：CLI + stdio MCP server | app + runtime | ChatGPT 桌面 App |
 | 无屏幕也能跑全引擎测试 | ✅ | 一般没有 | — |
 | 平台 | macOS（v0.1） | macOS | macOS |
 | 连续视频 / 实时音频 | ❌（公开 API 没有） | ❌ | ✅ |
@@ -48,6 +59,17 @@ Canopy 就是这套架构的 Rust 版。它不承诺 Skydive 的速度，它提�
 | 许可 | MIT | MIT / Apache-2.0 | 闭源 |
 
 这些项目具体怎么做的、我抄了哪几条，见 [docs/design-notes.md](docs/design-notes.md)。
+
+## 截图
+
+| | |
+|---|---|
+| ![架构图](docs/assets/architecture.png) | ![沙盒测试页](docs/assets/sandbox.png) |
+| **一张图看完整循环。** 先走 IntentRouter；没命中才 observe → LLM 流 → 闸门 → 执行 → 再看。 | **端到端沙盒页。** 一个本地页面，六项输入任务；页面用 `fetch()` 记录每个事件，成功与否用数据断言，不靠截图猜。 |
+| ![canopy doctor](docs/assets/doctor.png) | ![终端运行记录](docs/assets/terminal-run.png) |
+| **`canopy doctor`** —— 一开始该跑的权限与环境体检。 | **一次真实的视觉模型运行。** qwen4-max，2 步，6.54 秒。 |
+
+这些截图都没有本地个人信息：终端图是用脱敏文本渲染的 HTML，沙盒页面是本地文件；真机测试也用的是全新的 Chrome 临时 profile、窗口放在 (0,0) —— 细节见 [docs/verification.md](docs/verification.md)。
 
 ## 快速开始
 
@@ -73,7 +95,7 @@ cargo build --release
 # 2. 配一个模型：任何支持视觉的 OpenAI 兼容接口
 export CANOPY_API_KEY=sk-...
 export CANOPY_MODEL=gpt-5.2                       # 可选
-export CANOPY_BASE_URL=https://api.openai.com/v1  # 或 OpenRouter / Ollama / LM Studio
+export CANOPY_BASE_URL=https://api.openai.com/v1  # 或 DashScope / OpenRouter / Ollama / LM Studio
 
 # 3. 看一眼（不需要 key）
 ./target/release/canopy observe --out /tmp/screen.jpg
@@ -82,9 +104,12 @@ export CANOPY_BASE_URL=https://api.openai.com/v1  # 或 OpenRouter / Ollama / LM
 ./target/release/canopy run "打开日历，看看下午三点有没有会"
 ```
 
-安装到 PATH：`cargo install --path crates/canopy-cli`。
+安装到 PATH：`cargo install --path crates/canopy-cli`。也可以在 [Releases](https://github.com/WilShi/canopy/releases) 下载 macOS arm64 预编译包。
 
-### 子命令
+> 这次验证用的是 **qwen4-max**（DashScope 的 OpenAI 兼容端点）。任何支持 `image_url` 内容、流式返回
+> `choices[].delta.content` 的视觉模型都应该能用。
+
+## 子命令
 
 | 命令 | 作用 |
 |---|---|
@@ -97,7 +122,10 @@ export CANOPY_BASE_URL=https://api.openai.com/v1  # 或 OpenRouter / Ollama / LM
 | `canopy config [--init]` | 打印生效配置（key 脱敏）/ 写一份初始配置 |
 | `canopy demo` | 离线脚本演示（不联网、不碰屏幕） |
 
-全局参数：`--model`、`--base-url`、`--policy dry_run|review|auto`、`--max-steps N`、`--ax`（附带简要辅助功能摘要）、`--config PATH`。
+全局参数：`--model`、`--base-url`、`--policy dry_run|review|auto`、`--max-steps N`、
+`--ax`（附带简要辅助功能摘要）、`--config PATH`。
+
+`canopy run --show-stream` 会打印每一行计划、闸门判定和每次观察 —— 就是上面那张截图的样子。
 
 ## 命令语言
 
@@ -121,6 +149,40 @@ fail <原因>
 
 坐标是你**看到的那张截图**里的像素坐标（每轮只附一张图，之前的屏幕用 `SCREEN CHANGED` / `SCREEN UNCHANGED` 概括）。平台层负责把它映射回屏幕点坐标。
 
+## 工作原理
+
+```
+目标 → IntentRouter（不调模型、不截图） ──命中──▶ 闸门 → 执行
+         │ 未命中
+         ▼
+   observe（screencapture → sips → JPEG data URL + 前台 App + 指纹）
+         ▼
+   LLM 流式输出 ── 行一批完整 ──▶ 解析 → 闸门 → 要不要确认 → 执行 → 记日志
+         ▼
+   新截图 → 变没变？→ 下一轮 … 直到 done | fail | max_steps
+```
+
+四个 crate：
+
+| crate | 职责 |
+|---|---|
+| `canopy-core` | 命令语法、策略闸门、意图路由、提示词、SSE 客户端、引擎。**不含任何平台代码** |
+| `canopy-platform` | macOS：`screencapture`+`sips`；输入用 `enigo`（CGEvent）；屏幕指标/前台 App 用 JXA；`say`。其它平台是 stub |
+| `canopy-mcp` | stdio MCP server、任务记录、确认队列 |
+| `canopy-cli` | `canopy` 可执行文件：配置、终端确认、语音循环 |
+
+更详细（提示词契约、流式分行、状态机）：[docs/architecture.md](docs/architecture.md)。
+
+### 实测数据
+
+在 Apple M3 / 24 GB / macOS 15.7.9 / 1470×956 pt @2x 屏幕上：
+
+- 从 shell 跑 `canopy observe` 端到端：**265–380 ms** —— 含进程启动、`screencapture`（~180 ms）、`sips`（~50 ms）、JXA 查前台 App 和屏幕尺寸（~120 ms）
+- 快路径 `scroll down` / `copy` / `open Safari`（中英文都行）：**0.20 s**，**0 张截图、0 次模型调用**
+- 视觉循环（qwen4-max）：单击任务 2.8–4.9 s；两步「打字+提交」5.1–6.3 s；6/6 次通过
+
+不吹更大的数字。一次模型轮次就是「一张截图 + 一次 LLM 流」，离 Skydive 的 17× 差得远。
+
 ## 安全
 
 `policy.rs` 是确定性分类器（不是模型），并且**挡在每一个动作前面**：
@@ -137,9 +199,11 @@ fail <原因>
 - `key enter` / `cmd+q` / `cmd+delete` → **sensitive**（回车可能提交表单）
 - 其它 → safe
 
-review 模式下 CLI 在终端问你（`[y] 批准 · [n] 拒绝 · [s] 停止`）；走 MCP 时任务停在 `waiting_confirmation`，用 `canopy_confirm` 回答。
+review 模式下 CLI 在终端问你（`[y] 批准 · [n] 拒绝 · [s] 停止`）；走 MCP 时任务停在
+`waiting_confirmation`，用 `canopy_confirm` 回答。
 
-**如实说明：** 这道闸门是子串匹配，不是语义判断。重要操作请用 `review` 或 `dry_run`。`canopy stop` / Ctrl-C 目前是「步与步之间」的检查，还不是全局热键抢占。
+**如实说明：** 这道闸门是子串匹配，不是语义判断。重要操作请用 `review` 或 `dry_run`。
+`canopy stop` / Ctrl-C 目前是「步与步之间」的检查，还不是全局热键抢占。
 
 ## MCP：让别的 agent 驱动 Canopy
 
@@ -168,48 +232,47 @@ claude mcp add canopy -- /path/to/canopy mcp
 | `canopy_say` | 用 macOS `say` 念出来 |
 
 这就是「大模型当大脑 + Canopy 当反射弧」：你的 agent 负责规划，Canopy 负责看像素、按键盘。
+完整示例见 [examples/README.md](examples/README.md)。
 
-## 工作原理
+## 验证
 
-```
-目标 → IntentRouter（不调模型、不截图） ──命中──▶ 闸门 → 执行
-         │ 未命中
-         ▼
-   observe（screencapture → sips → JPEG data URL + 前台 App + 指纹）
-         ▼
-   LLM 流式输出 ── 行一批完整 ──▶ 解析 → 闸门 → 要不要确认 → 执行 → 记日志
-         ▼
-   新截图 → 变没变？→ 下一轮 … 直到 done | fail | max_steps
-```
+本 README 里的说法都在 2026-12-16 实测过；完整报告在 [docs/verification.md](docs/verification.md)。
 
-四个 crate：
-
-| crate | 职责 |
+| 检查 | 结果 |
 |---|---|
-| `canopy-core` | 命令语法、策略闸门、意图路由、提示词、SSE 客户端、引擎。**不含任何平台代码** |
-| `canopy-platform` | macOS：`screencapture`+`sips`；输入用 `enigo`（CGEvent）；屏幕指标/前台 App 用 JXA；`say`。其它平台是 stub |
-| `canopy-mcp` | stdio MCP server、任务记录、确认队列 |
-| `canopy-cli` | `canopy` 可执行文件：配置、终端确认、语音循环 |
+| `cargo test --workspace` —— 31 core + 4 SSE 循环 + 6 MCP + 3 按键 | **44 / 44 通过** |
+| `cargo clippy --all-targets -- -D warnings`、`cargo fmt --check` | 干净 |
+| 真机输入（沙盒页）—— 单击、双击、右键、中文输入、回车、滚动、拖拽 | **8 / 8 通过** |
+| `open_url` / `open_app` / `wait` | 通过 |
+| 快路径 `canopy run "scroll down"` | **0.20 s**，0 截图，0 模型调用 |
+| 安全闸门 —— review 拒绝/批准、风险打字被拦 | 通过 |
+| 视觉循环 `qwen4-max`：单击 3/3，打字+提交 3/3 | **6 / 6** |
+| 视觉循环 `qwen3-vl-plus`：单击通过 1 次，打字+提交 2 次都点偏同一坐标 | **1 / 3** —— 见下方说明 |
+| MCP：initialize / tools/list / act / 后台 task / confirm 流程 / doctor | 通过 |
+| 错误路径：没 key、坏 key、空目标、步数耗尽（退出码 1 / 2） | 通过 |
+| GitHub Actions `ubuntu-latest`：构建 + 测试 | 通过（macOS runner 还在排队） |
+| `canopy talk` 语音循环 | **未实际测试** |
 
-更详细：[docs/architecture.md](docs/architecture.md)。
+有趣的失败案例：**qwen3-vl-plus** 两次都点了 `527 251`（左侧卡片里，不是输入框），
+然后打字、回车（没聚焦）、页面没记录任何事件，它还是报了 “done”。这是模型定位错误，
+不是循环的 bug —— 也提醒我们：**弱的视觉模型会自报成功**，所以要看结果、优先用更强的模型。
 
-### 实测数据
+自己复现（离线 + 沙盒）：
 
-- 从 shell 跑 `canopy observe` 端到端：**321 ms** —— 包含进程启动、`screencapture`（~180 ms）、`sips` 缩放转 JPEG（~50 ms）、JXA 查前台 App 和屏幕尺寸（~120 ms）。（Apple M3 Max，macOS 15.7，1470×956 pt @2x → 1440×936 JPEG。）
-- 快路径 `scroll down` / `copy` / `open Safari`（中英文都行）：**0 张截图、0 次模型调用** —— 这正是 Opensky 测出滚屏 266 ms 的原因。
-- 44 个测试，全部离线：31 个 core 单测、4 个基于本地 SSE mock 的流式集成测试、6 个 MCP 测试、3 个按键组合测试。
-
-不吹更大的数字。一次模型轮次就是「一张截图 + 一次 LLM 流」，离 Skydive 的 17× 差得远。
+```bash
+cargo test --workspace
+python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
+```
 
 ## 局限
 
 - **仅 macOS**。平台层是 macOS；核心引擎、CLI 解析、MCP server 在任何平台都能编。
 - **没有连续视频和实时音频**。公开模型 API 给不了这条通道；每轮一张截图是诚实的上限。
 - **没有悬浮窗**（没有「我要点这儿」的标注），没有菜单栏 App。
-- **语音走云端 Whisper**，不是本地；需要 ffmpeg 和麦克风权限。
+- **语音走云端 Whisper**，不是本地；需要 ffmpeg 和麦克风权限。`canopy talk` 还是实验性的，本轮没有实测。
 - **辅助功能摘要很浅**（窗口标题），默认关闭（`--ax`）。
-- **`canopy talk` 是实验性的** —— 录音路径取决于终端有没有麦克风权限。
 - 还没有全局热键：取消是在步与步之间检查的。
+- **模型选择很重要** —— 见上面 qwen3-vl-plus 的说明。
 
 ## Roadmap
 
@@ -226,17 +289,59 @@ claude mcp add canopy -- /path/to/canopy mcp
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
 cargo test --workspace          # 44 个测试，不联网、不碰屏幕
+python3 scripts/sandbox/e2e.py  # 真机输入 E2E（需要 Chrome）
 ```
 
 ```
-crates/canopy-core/     语法 · 闸门 · 路由 · 提示词 · LLM 客户端 · 引擎
-crates/canopy-platform/ macOS 截屏、输入、JXA、doctor
-crates/canopy-mcp/      stdio JSON-RPC server
-crates/canopy-cli/      canopy 可执行文件
-docs/                   architecture.md · design-notes.md
+crates/canopy-core/      语法 · 闸门 · 路由 · 提示词 · LLM 客户端 · 引擎
+crates/canopy-platform/  macOS 截屏、输入、JXA、doctor
+crates/canopy-mcp/       stdio JSON-RPC server
+crates/canopy-cli/       canopy 可执行文件
+scripts/sandbox/         本地页面 + server + E2E driver
+docs/                    architecture.md · design-notes.md · verification.md · assets/
 ```
 
-集成测试 `crates/canopy-core/tests/streaming_loop.rs` 会起一个本地 TCP 服务，像 OpenAI 兼容接口那样说 SSE，然后断言：**命令是在流还没读完时就被执行**的、垃圾行会被跳过、review 模式下被拒绝的动作不会到达平台层。
+集成测试 [crates/canopy-core/tests/streaming_loop.rs](crates/canopy-core/tests/streaming_loop.rs) 会起一个本地 TCP 服务，
+像 OpenAI 兼容接口那样说 SSE，然后断言：**命令是在流还没读完时就被执行**的、垃圾行会被跳过、
+review 模式下被拒绝的动作不会到达平台层。
+
+## FAQ
+
+**这是 OpenAI 的 Skydive 吗？**
+不是。Canopy 是受发布文章启发、独立且无关联的开源项目。Skydive 是闭源的 ChatGPT/macOS 功能。
+
+**必须用 OpenAI 吗？**
+不用 —— 任何支持视觉和流式的 OpenAI 兼容 `/chat/completions` 端点都行。本次验证用的是
+DashScope 的 `qwen4-max`；OpenRouter、Ollama、LM Studio 是同一套接口。
+
+**为什么没有 Skydive 的 17× 快？**
+因为 17× 来自私有的实时视频/音频推理通道，不是提示词。Canopy 选的是可复现的折中：
+简单命令走本地快路径 + 每轮模型一张截图。见 [design-notes.md](docs/design-notes.md)。
+
+**能离线吗？**
+快路径、`observe`、沙盒测试都是本地的。规划需要一个视觉模型端点 —— 把 `CANOPY_BASE_URL`
+指向本地 Ollama/LM Studio 就能全离线。
+
+**模型点错了怎么办？**
+会发生（见验证里的 qwen3-vl-plus 那行）。用 `review`/`dry_run`、更强的视觉模型、更小的
+`--max-steps`，并看运行记录。`click` 便宜可撤销，所以有后果的动作才要过闸门。
+
+**会偷偷上传吗？**
+没有遥测。截图只会发给你配置的模型端点。
+
+## 致谢
+
+站在这一波开源 Skydive 复刻（2026 年 12 月）的肩膀上：
+[Freefall](https://github.com/walidboulanouar/freefall)、
+[localdive](https://github.com/EschatiaLabs/localdive)、
+[Opensky](https://github.com/saadkamal/opensky)、
+[OpenSky](https://github.com/icodehq/opensky)；
+以及更早的地基：[trycua/cua](https://github.com/trycua/cua)、[UI-TARS-desktop](https://github.com/bytedance/UI-TARS-desktop)、
+[Bytebot](https://github.com/bytebot-ai/bytebot)、[screenpipe](https://github.com/screenpipe/screenpipe)。
+
+干重活的 Rust crate：[enigo](https://github.com/enigo-rs/enigo)（CGEvent）、
+[ureq](https://github.com/algesten/ureq)、[clap](https://github.com/clap-rs/clap)、
+[serde](https://github.com/serde-rs/serde)。
 
 ## License
 

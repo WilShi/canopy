@@ -1,0 +1,278 @@
+# Verification report — Canopy 0.1.1
+
+**Date:** 2026-12-16 · **Machine:** Apple M3, 24 GB, macOS 15.7.9, aarch64, 1470×956 pt display @2x
+**Build:** Canopy 0.1.1, release profile
+**Question this answers:** does it actually work — not just "do the unit tests pass"?
+
+Every line marked **PASS** below was run on that machine on that date. Nothing here is a projection.
+
+---
+
+## At a glance
+
+| Area | What was checked | Result |
+|---|---|---|
+| Build & lint | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` | **pass** |
+| Unit + integration | `cargo test --workspace` | **44 pass / 0 fail** |
+| Real macOS input (sandbox page) | click, double-click, right-click, unicode typing, Enter submit, scroll, drag | **8 / 8** |
+| Screen capture | `canopy observe` — 1440×936 JPEG, frontmost app, fingerprint | **265–380 ms** per look |
+| Fast path (no model) | `canopy run "scroll down"` | **0.20 s**, 0 screenshots, 0 model calls |
+| Safety gate | review-mode stdin deny / approve; risky `type` and `key enter` | **pass** |
+| App / URL | `open_url` reached the local server; `open_app Calculator` launched a process | **pass** |
+| Vision loop | `qwen4-max` — click button 3/3, type+submit 3/3 | **6 / 6** (2.83–6.29 s) |
+| Vision loop, weaker model | `qwen3-vl-plus` — click ok; type+submit failed twice on the same wrong coordinate | **1 / 3** — see §5 |
+| MCP server | initialize, tools/list, observe, act, background run_task, task_status, confirm flow, doctor | **pass** |
+| Error paths | missing key, bad key, empty goal, step budget exhausted; exit codes | **pass** |
+| Cross-platform build | GitHub Actions `ubuntu-latest` job | **pass** (macOS job queued) |
+| Voice loop (`canopy talk`) | recording + Whisper-compatible transcription | **not exercised** |
+
+Screenshots from this session are in [`docs/assets/`](assets): terminal transcript, architecture, sandbox page, doctor.
+
+---
+
+## 1. Build, lint, static tests
+
+```text
+$ cargo fmt --all -- --check                  # clean
+$ cargo clippy --all-targets -- -D warnings   # clean
+$ cargo test --workspace
+  canopy-core  unit tests ......... 31 passed
+  streaming_loop (integration) ..... 4 passed
+  canopy-mcp   unit tests .......... 6 passed
+  canopy-platform key-combo tests .. 3 passed
+  -------------------------------------------------
+  44 passed; 0 failed
+```
+
+The four integration tests are not mocks of the loop, they *are* the loop: a local TCP
+server speaks OpenAI-style SSE, and the test asserts that
+
+1. commands are executed **while the stream is still being read** (before the response ends),
+2. an invalid line is logged and skipped while the rest of the plan still runs,
+3. a review-mode denial never reaches the platform,
+4. the fast path never opens a connection at all.
+
+## 2. Real macOS input — sandbox E2E
+
+### Method
+
+[`scripts/sandbox/e2e.py`](../scripts/sandbox/e2e.py) starts a local HTTP server that serves
+[`page.html`](../scripts/sandbox/page.html), opens it in a Chrome **app window** with a fresh
+temporary profile at (0,0), 1470×956 pt, then drives it through the real `canopy act` CLI.
+
+Success is **never judged from a screenshot**. The page records each DOM event with
+`fetch('/event?...')` and the driver asserts on that event log. (Screenshot interpretation is
+what the vision-model test in §5 is for.)
+
+Coordinate mapping, for the record:
+
+- page JS reports `getBoundingClientRect()` centres plus `window.screenX/screenY`;
+- `window.screenY` on macOS omits the menu bar and Chrome's title bar, so the viewport top is
+  `screenY + (outerHeight − innerHeight)` = 38 + 28 = 66 pt;
+- screen pt → screenshot px: `pt × 1440/1470`, `pt × 936/956` (from `canopy observe --json`);
+- `canopy act` takes those screenshot pixels and the platform maps them back to display points.
+
+### Result (committed script, fresh run)
+
+```text
+PASS  single click on Run sandbox check  @ (142,234) 0.27s
+PASS  page counter incremented
+PASS  double click on Double-click me
+PASS  right click on drop box
+PASS  type unicode text into the input field  typed=['canopy-你好 ok']
+PASS  key enter submits the form
+PASS  scroll down moves the page  scrollY=[170, 256, 306]
+PASS  drag puck into drop zone  (637,594)->(845,593)
+
+events seen: run_click dblclick rightclick typed submit scroll scroll scroll scroll scroll scroll scroll scroll drop
+ALL SANDBOX CHECKS PASSED
+```
+
+That covers every input path in `canopy-platform`: `click`, `double_click`, right button,
+`type` (with CJK + emoji-width text), `key enter`, `scroll`, `drag`, plus the mapping between
+screenshot coordinates and display points.
+
+Additionally, from the same session:
+
+| Check | Evidence | Result |
+|---|---|---|
+| `open_url http://127.0.0.1:8787/done` | server recorded `nav_done` | pass |
+| `open_app Calculator` | `pgrep -x Calculator` returned a PID; quit after | pass |
+| `wait 500` | `ok wait 500 (505 ms)` | pass (within 1%) |
+| `canopy observe` | 1440×936 image, frontmost `Google Chrome`, fingerprint | pass |
+
+Run it yourself:
+
+```bash
+cargo build --release
+python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
+```
+
+## 3. Fast path — no screenshot, no model
+
+```text
+$ /usr/bin/time -p canopy run "scroll down"
+done in 0 step(s): fast path: scroll
+
+✓ fast path: scroll
+real 0.20
+```
+
+- Wall time **0.20 s**, including process start-up.
+- Page recorded three `scroll` events (smooth-scroll animation).
+- No HTTP request was made; no screenshot was taken. Same route covers `copy`, `open Safari`,
+  `open github.com`, `向下滚动`, `复制` etc.
+
+For comparison, a vision-model round on the same page takes 3–6 s end to end.
+
+## 4. Safety gate
+
+```text
+$ printf 'n\n' | canopy --policy review act "key enter"
+  ┌─ confirm ─────────────────────────────────────────────
+  │ step 0 · sensitive action
+  │ key enter
+  │ sensitive action needs confirmation
+  └ [y] approve   [n] deny   [s] stop the task
+  > denied key enter
+
+$ printf 'y\n' | canopy --policy review act "key enter"
+  ...
+  > ok   key enter  (217 ms) sent key enter
+```
+
+- `review` (default) blocks `key enter` / `cmd+q` / typed text mentioning delete/send/pay…
+- denying means the platform is **never called** (asserted in the integration test
+  `review_mode_asks_and_a_denial_does_not_execute`).
+- over MCP the same gate becomes a `waiting_confirmation` task state — exercised in §6.
+- `dry_run` prints `DRY click 10 10` and runs nothing; `--policy auto` executes.
+
+## 5. Vision-model loop
+
+Real screenshots, real model, real clicks. Provider: DashScope OpenAI-compatible endpoint.
+
+### qwen4-max — 6 / 6
+
+| Task | Trial | Result | Wall time |
+|---|---|---|---|
+| "Click the green *Run sandbox check* button on this page. Then stop." | 1 | PASS | 4.93 s |
+| | 2 | PASS | 2.83 s |
+| | 3 | PASS | 4.73 s |
+| "Type hello canopy into the text field on the page and submit the form." | 1 | PASS | 5.06 s |
+| | 2 | PASS | 6.29 s |
+| | 3 | PASS | 5.32 s |
+
+Success = the page's own event log contains `run_click` (first task) or `typed` + `submit`
+with `hello canopy` (second task).
+
+A captured two-step transcript (the one in the README screenshot):
+
+```text
+step 1/6
+  observe 1440x936 in 337 ms · app Google Chrome · changed=false
+  > click 762 233
+  ok click 762 233  (272 ms, clicked 778,238)
+  > type "hello canopy"
+  ok type "hello canopy"  (152 ms, typed 12 chars)
+  > click 976 233
+  ok click 976 233  (216 ms, clicked 996,238)
+  > wait 500
+  ok wait 500  (505 ms, waited 500 ms)
+  observe 1440x936 in 314 ms · app Google Chrome · changed=true
+step 2/6
+  > done Typed "hello canopy" into the field and submitted the form; page shows "Submitted: hello canopy".
+done in 2 step(s) ...                      # 6.54 s wall time
+```
+
+### qwen3-vl-plus — 1 / 3 (the honest part)
+
+| Task | Result |
+|---|---|
+| click the green button | PASS — `click 96 250`, event `run_click`, 3.34 s |
+| type + submit | FAIL ×2 — same wrong coordinate `click 527 251` both times |
+
+The weaker model clicked **527 251** twice — inside the left-hand card, not the text field. It
+then typed and pressed Enter (nothing was focused), the page recorded nothing, and the model
+still wrote `done ... submitted`. That is a model grounding error, not a loop bug: the loop
+did exactly what the plan said. It is also a useful warning — **a weak vision model can
+self-report success**, so verify outcomes and prefer the stronger model.
+
+### Cost and latency notes
+
+- One model round = 1 screenshot (1440×936 JPEG, ~150 KB) + 1 chat completion.
+- Screenshot + metrics: 265–380 ms per look.
+- A single click round on qwen4-max: 2.8–4.9 s wall. Two-step type+submit: 5.1–6.3 s.
+- This is **not** Skydive's sub-second loop: a screenshot per round plus one LLM round trip is
+  the ceiling for this architecture (see [design-notes.md](design-notes.md)).
+
+## 6. MCP server
+
+Drive `canopy mcp` over stdio with JSON-RPC 2.0:
+
+```text
+initialize       → serverInfo {name: canopy, version: 0.1.1}, protocol 2025-06-18
+tools/list       → 9 tools: canopy_observe, canopy_act, canopy_run_task, canopy_task_status,
+                   canopy_confirm, canopy_pending, canopy_stop, canopy_doctor, canopy_say
+canopy_observe   → "Screenshot: 1440x936 px (display 1470x956 pt), took 265 ms." + image block
+canopy_act       → {"commands":["click 10 10"],"policy":"dry_run"} → "DRY   click 10 10"
+canopy_doctor    → 6-line report
+```
+
+Background task flow, against a local SSE mock provider:
+
+```text
+canopy_run_task   → "task t1 started in the background ..."
+canopy_task_status → status done, summary "task complete", steps 1, log lines ...
+```
+
+Confirmation flow:
+
+```text
+canopy_run_task    (policy review; model asks to type "please delete my account")
+canopy_task_status → status waiting_confirmation, confirmation.command = type "please delete my account"
+canopy_confirm     {"approve": false} → "confirmation DENIED for: type ..."
+canopy_task_status → status done, executed 0  (the denied action never ran)
+```
+
+## 7. Error paths and exit codes
+
+| Case | Output | Exit code |
+|---|---|---|
+| empty goal | `canopy: empty goal` | 1 |
+| missing API key (default endpoint) | `✗ model call failed: ... 401 ...` | 2 |
+| bad API key (DashScope) | `✗ model call failed: ... 401 ...` | 2 |
+| `max_steps` exhausted (dry run) | `✗ step budget exhausted after 1 steps without finishing` | 2 |
+| successful fast path | `✓ fast path: scroll` | 0 |
+
+## 8. Cross-platform build
+
+- GitHub Actions workflow runs `fmt`, `clippy`, `cargo test --workspace` on
+  `ubuntu-latest` and `macos-latest`.
+- The `ubuntu-latest` job **passed** (this proves the engine, CLI and MCP server build and
+  test on non-macOS via the `unsupported` platform stub).
+- The `macos-latest` job was still **queued** during this session; the same checks were run
+  locally on macOS and passed.
+
+## 9. Not verified (yet)
+
+- `canopy talk` — recording path needs microphone permission; transcription was not exercised.
+- Multi-display setups, other macOS versions, Intel Macs.
+- Linux / Windows runtime behaviour (builds only; platform layer is a stub).
+- Long-horizon tasks (10+ steps) and recovery from model hallucinated coordinates.
+- Adversarial safety cases — the gate is a deterministic substring classifier, not a judge.
+
+## Reproduce
+
+```bash
+# offline, no screen, no network
+cargo test --workspace
+
+# real macOS input, local sandbox page, Chrome app window
+python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
+
+# real vision loop (needs an OpenAI-compatible vision model)
+export CANOPY_API_KEY=...
+export CANOPY_BASE_URL=...
+export CANOPY_MODEL=qwen4-max
+canopy --policy auto --max-steps 6 run --show-stream "Type hello canopy into the text field and submit."
+```

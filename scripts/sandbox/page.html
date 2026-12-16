@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Canopy Sandbox</title>
+<style>
+  :root { --bg:#0b1220; --card:#111a2e; --line:#24324d; --text:#e6edf7; --muted:#8fa3c0; --accent:#34d399; --accent2:#60a5fa; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font-family: -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; min-height: 1500px; padding: 28px 34px 80px; }
+  header { display:flex; align-items:baseline; gap:14px; }
+  h1 { font-size: 26px; margin: 0; letter-spacing: -0.3px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .pill { margin-left:auto; font-size:12px; border:1px solid var(--line); padding:3px 10px; border-radius:999px; color:var(--muted); }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; margin-top:22px; max-width: 1100px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px; }
+  .card h2 { font-size:14px; margin:0 0 4px; color:var(--muted); font-weight:600; letter-spacing:0.3px; text-transform:uppercase; }
+  .card p { font-size:13px; color:var(--muted); margin:0 0 12px; }
+  button { font: inherit; font-size:15px; padding:11px 18px; border-radius:9px; border:1px solid #2f4468; background:#1a2944; color:var(--text); cursor:pointer; }
+  button.primary { background: var(--accent); color:#04281c; border-color:var(--accent); font-weight:600; }
+  button.alt { background: var(--accent2); color:#031a33; border-color:var(--accent2); font-weight:600; }
+  input[type=text] { font: inherit; font-size:15px; padding:10px 12px; width: 330px; border-radius:9px; border:1px solid #2f4468; background:#0c1526; color:var(--text); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .counter { font-size:13px; color:var(--muted); margin-left:6px; }
+  .drop { border:1px dashed #3b5379; border-radius:10px; padding:22px; text-align:center; color:var(--muted); font-size:13px; }
+  #out { color: var(--accent); font-size: 14px; margin-top:10px; min-height:20px; }
+  .tall { margin-top:26px; max-width:1100px; border-top:1px solid var(--line); padding-top:18px; }
+  .tall h2 { font-size:14px; color:var(--muted); text-transform:uppercase; letter-spacing:0.3px; }
+  .tall ol { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:8px 30px; color:var(--muted); font-size:14px; }
+  #log { margin-top:20px; font-family: "SF Mono", Menlo, monospace; font-size:12px; color:#7dd3fc; white-space:pre-wrap; max-width:1100px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🌿 Canopy Sandbox</h1>
+  <span class="sub">a tiny local page for verifying real mouse + keyboard control</span>
+  <span class="pill">localhost · no personal data</span>
+</header>
+
+<main class="grid">
+  <section class="card">
+    <h2>1 · Click</h2>
+    <p>A single left click on the green button.</p>
+    <button class="primary" data-test="run" id="run">Run sandbox check</button>
+    <span class="counter">clicks: <span id="counter">0</span></span>
+  </section>
+
+  <section class="card">
+    <h2>2 · Type, then submit</h2>
+    <p>Click the field, type text, press Enter.</p>
+    <form id="form" class="row">
+      <input id="name" data-test="name" type="text" placeholder="Type here…" autocomplete="off">
+      <button type="submit" data-test="submit">Submit</button>
+    </form>
+    <div id="out"></div>
+  </section>
+
+  <section class="card">
+    <h2>3 · Double-click</h2>
+    <p>A double click on the blue button.</p>
+    <button class="alt" data-test="dbl" id="dbl">Double-click me</button>
+  </section>
+
+  <section class="card">
+    <h2>4 · Right-click</h2>
+    <p>Open the context menu on this box.</p>
+    <div class="drop" data-test="ctx" id="ctx">Right-click me</div>
+  </section>
+
+  <section class="card">
+    <h2>5 · Scroll</h2>
+    <p>Scroll the page down to the numbered list.</p>
+    <button data-test="scrollto" id="scrollto">Jump to bottom</button>
+  </section>
+
+  <section class="card">
+    <h2>6 · Drag</h2>
+    <p>Drag the orange puck into the dashed box.</p>
+    <div class="drop" id="dropzone" data-test="dropzone" style="position:relative;height:96px">
+      <div id="puck" data-test="puck" style="position:absolute;left:14px;top:26px;width:44px;height:44px;border-radius:50%;background:#fb923c;cursor:grab"></div>
+      <span style="position:absolute;right:18px;top:38px">drop here</span>
+    </div>
+  </section>
+</main>
+
+<section class="tall">
+  <h2>Scroll target — 24 numbered rows</h2>
+  <ol id="rows"></ol>
+</section>
+
+<div id="log"></div>
+
+<script>
+  const ev = (e, v='') => fetch('/event?e=' + encodeURIComponent(e) + '&v=' + encodeURIComponent(v)).catch(()=>{});
+  const logEl = document.getElementById('log');
+  const show = (e, v='') => { logEl.textContent = (logEl.textContent + '\n' + e + (v ? ' ' + v : '')).trim(); };
+  document.getElementById('run').addEventListener('click', () => {
+    const n = +document.getElementById('counter').textContent + 1;
+    document.getElementById('counter').textContent = n;
+    ev('run_click', n); show('run_click', n);
+  });
+  document.getElementById('dbl').addEventListener('dblclick', () => { ev('dblclick'); show('dblclick'); });
+  document.getElementById('ctx').addEventListener('contextmenu', (e) => { e.preventDefault(); ev('rightclick'); show('rightclick'); });
+  const nameEl = document.getElementById('name');
+  nameEl.addEventListener('input', () => { ev('typed', nameEl.value); show('typed', nameEl.value); });
+  document.getElementById('form').addEventListener('submit', (e) => {
+    e.preventDefault(); ev('submit', nameEl.value);
+    document.getElementById('out').textContent = 'Submitted: ' + nameEl.value; show('submit', nameEl.value);
+  });
+  let lastScroll = 0;
+  window.addEventListener('scroll', () => {
+    if (Math.abs(window.scrollY - lastScroll) > 40) { lastScroll = window.scrollY; ev('scroll', Math.round(window.scrollY)); show('scroll', Math.round(window.scrollY)); }
+  });
+  document.getElementById('scrollto').addEventListener('click', () => window.scrollTo({top: document.body.scrollHeight, behavior:'smooth'}));
+  // drag puck -> dropzone
+  let dragging = false;
+  document.getElementById('puck').addEventListener('mousedown', () => dragging = true);
+  document.addEventListener('mouseup', (e) => {
+    if (!dragging) return; dragging = false;
+    const dz = document.getElementById('dropzone').getBoundingClientRect();
+    if (e.clientX >= dz.left && e.clientX <= dz.right && e.clientY >= dz.top && e.clientY <= dz.bottom) {
+      ev('drop'); show('drop');
+      document.getElementById('puck').style.left = (e.clientX - dz.left - 22) + 'px';
+      document.getElementById('puck').style.top = (e.clientY - dz.top - 22) + 'px';
+    }
+  });
+  // numbered rows for scroll target
+  const rows = document.getElementById('rows');
+  for (let i=1;i<=24;i++) { const li=document.createElement('li'); li.textContent = 'Row ' + i + ' — ' + ['alpha','bravo','charlie','delta'][i%4] + ' ' + (100+i); rows.appendChild(li); }
+
+  // report element layout in screen points so a test driver can target it
+  function reportLayout() {
+    const out = {};
+    for (const el of document.querySelectorAll('[data-test]')) {
+      const r = el.getBoundingClientRect();
+      out[el.dataset.test] = { x: Math.round((window.screenX + r.left + r.width/2)), y: Math.round((window.screenY + r.top + r.height/2)),
+        w: Math.round(r.width), h: Math.round(r.height), screenX: window.screenX, screenY: window.screenY, dpr: window.devicePixelRatio };
+    }
+    out._meta = { innerHeight: window.innerHeight, outerHeight: window.outerHeight, screenY: window.screenY, screenX: window.screenX, dpr: window.devicePixelRatio };
+    fetch('/layout', {method:'POST', body: JSON.stringify(out)});
+  }
+  window.addEventListener('load', () => setTimeout(reportLayout, 300));
+  window.addEventListener('resize', () => setTimeout(reportLayout, 300));
+</script>
+</body>
+</html>
