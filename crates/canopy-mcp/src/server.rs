@@ -484,13 +484,7 @@ fn run_task_thread(
     cfg.policy = policy;
     cfg.max_steps = max_steps;
 
-    let client = Client::new(
-        cfg.model.base_url.clone(),
-        cfg.model.api_key.clone(),
-        cfg.model.model.clone(),
-    )
-    .with_timeout(cfg.model.timeout_secs)
-    .with_limits(cfg.model.max_tokens, cfg.model.temperature);
+    let client = Client::from_config(&cfg);
 
     let sink_state = state.clone();
     let sink_id = id.clone();

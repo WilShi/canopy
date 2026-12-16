@@ -34,7 +34,7 @@ Canopy is five small crates and one loop.
    and no model call*. This is the same trick the open-source Skydive clones
    converged on: Opensky measured a scroll at ~266 ms because nothing left the
    machine. If the router returns `None`, we fall through to the model.
-2. **Observe.** `screencapture -x` → `sips -Z 1440 -s format jpeg` → a data URL,
+2. **Observe.** `screencapture -x` → `sips -Z <screenshot_width>` (default 1024) → a data URL,
    plus the frontmost app name and screen point size. The image is hashed, so
    the next step knows whether the screen actually changed. One screenshot is
    attached per request (newest only), keeping image tokens flat per task.

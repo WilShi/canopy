@@ -1,0 +1,125 @@
+# Configuration
+
+Canopy is meant to be configured from a file, an environment variable, or a flag — in that
+order of precedence:
+
+**CLI flag  >  environment variable  >  config file  >  default**
+
+The config file is TOML. On macOS it lives at
+`~/Library/Application Support/canopy/config.toml` (override with `CANOPY_CONFIG` or `--config`).
+
+```bash
+canopy config --init   # write a starter config file (does not overwrite)
+canopy config          # print the effective config (API key redacted)
+```
+
+## Top-level
+
+| key | default | what it does |
+|---|---|---|
+| `policy` | `"review"` | `review` = run safe actions, ask before risky ones; `auto` = run everything; `dry_run` = plan only, touch nothing |
+| `max_steps` | `12` | maximum plan/act rounds in one task |
+| `history_steps` | `6` | how many previous rounds stay in the prompt (text only) |
+| `screenshot_width` | `1024` | width (px) of the screenshot sent to the model; height follows the display aspect ratio. 1024×666 on a 1470×956 display |
+| `model.detail` | `"low"` | vision detail hint passed to `image_url` (low / high / auto) |
+| `ax_summary` | `false` | add a short accessibility summary (`App — window title`) to every look |
+| `no_fast_path` | `false` | disable the local intent router (always call the model) |
+| `show_stream` | `false` | print the model's raw plan lines (same as `run --show-stream`) |
+| `extra_risky_phrases` | `[]` | extra substrings in typed text that should trigger a confirmation |
+| `dangerous_keys` | `[]` | extra key combos treated as dangerous |
+| `self_knowledge` | `"auto"` | inject the "About Canopy" block: `auto` (only when the goal is about Canopy), `always`, `never` |
+
+## [model]
+
+| key | default | what it does |
+|---|---|---|
+| `model` | `"gpt-5.2"` | model id at your endpoint |
+| `base_url` | `"https://api.openai.com/v1"` | any OpenAI-compatible endpoint (DashScope, OpenRouter, Ollama, LM Studio …) |
+| `api_key` | `""` | API key (prefer `CANOPY_API_KEY`) |
+| `temperature` | unset | sampling temperature; omitted by default |
+| `max_tokens` | `512` | hard cap on output tokens for one planning call |
+| `timeout_secs` | `90` | HTTP timeout for one model call |
+| `detail` | `"low"` | image detail hint (low / high / auto) |
+| `thinking` | `"low"` | thinking budget for reasoning-capable models: `auto` (send nothing, provider default) · `off` (`enable_thinking=false`) · `low` · `high` · `xhigh` (`reasoning_effort`) |
+
+### Latency knobs (measured against qwen4-max, DashScope)
+
+| setting | prompt tokens / round | one round (same screenshot & prompt) |
+|---|---|---|
+| `thinking = "auto"` (provider default = high) | 1680 | 3.65 s |
+| `thinking = "low"` (default) | 1680 | 2.33 s |
+| `thinking = "off"` | 1680 | 2.10 s |
+| `screenshot_width = 1440` | 1681 (1307 image) | — |
+| `screenshot_width = 1024` (default) | 1048 (674 image) | — |
+| `screenshot_width = 720` | 706 (332 image) | — |
+
+A full sandbox task (2 steps, "type hello canopy and submit"): `thinking=auto` 7 s,
+`low` 7 s, `off` 5 s — all three succeeded. Pick `off` for speed and `high`/`xhigh` for
+hard, ambiguous tasks.
+
+## [voice]
+
+| key | default | what it does |
+|---|---|---|
+| `model` | `"whisper-1"` | transcription model for `canopy talk` |
+| `base_url` | `"https://api.openai.com/v1"` | transcription endpoint |
+| `api_key` | `""` | transcription key (falls back to the model key) |
+| `record_command` | `""` | shell command to record a clip; `%s` is replaced by the output path. Empty = use `ffmpeg` |
+| `seconds` | `8` | clip length per turn |
+| `speak` | `false` | speak status messages |
+
+## Environment variables
+
+All of these override the config file; CLI flags override them.
+
+| variable | sets |
+|---|---|
+| `CANOPY_CONFIG` | path to the config file |
+| `CANOPY_BASE_URL` | `model.base_url` |
+| `CANOPY_MODEL` | `model.model` |
+| `CANOPY_API_KEY` | `model.api_key` |
+| `OPENAI_API_KEY` | `model.api_key` fallback when `CANOPY_API_KEY` is empty |
+| `CANOPY_POLICY` | `policy` |
+| `CANOPY_MAX_STEPS` | `max_steps` |
+| `CANOPY_SCREENSHOT_WIDTH` | `screenshot_width` |
+| `CANOPY_THINKING` | `model.thinking` |
+| `CANOPY_DETAIL` | `model.detail` |
+| `CANOPY_MAX_TOKENS` | `model.max_tokens` |
+| `CANOPY_TEMPERATURE` | `model.temperature` |
+| `CANOPY_TIMEOUT_SECS` | `model.timeout_secs` |
+| `CANOPY_HISTORY_STEPS` | `history_steps` |
+| `CANOPY_SELF_KNOWLEDGE` | `self_knowledge` |
+| `CANOPY_BAR_BIN` | path to the `canopy-bar` helper for `canopy ui` |
+
+## CLI flags (global)
+
+| flag | sets |
+|---|---|
+| `--model M` | `model.model` |
+| `--base-url URL` | `model.base_url` |
+| `--policy P` | `policy` |
+| `--max-steps N` | `max_steps` |
+| `--thinking MODE` | `model.thinking` (auto / off / low / high / xhigh) |
+| `--screenshot-width N` | `screenshot_width` |
+| `--ax` | `ax_summary = true` |
+| `--config PATH` | config file path |
+
+## Recipes
+
+```bash
+# fastest: no thinking tokens, smaller screenshots
+canopy --thinking off --screenshot-width 720 run "打开 Safari 并访问 example.com"
+
+# most accurate: full thinking and a larger screenshot
+canopy --thinking high --screenshot-width 1440 run "整理这个表格里的异常行"
+
+# review mode with extra confirmation phrases
+#   extra_risky_phrases = ["发送", "提交", "付款"]
+
+# no fast path (always plan with the model)
+canopy --no-fast-path …                    # per `run` flag
+# or: no_fast_path = true in config.toml
+
+# tell the model about Canopy itself even when the goal doesn't mention it
+#   self_knowledge = "always"
+```

@@ -339,3 +339,43 @@ Found and fixed in this pass:
 
 GitHub Actions [run 49763122359](https://github.com/WilShi/canopy/actions/runs/49763122359):
 `test (ubuntu-latest)` and `test (macos-latest)` both **success** (fmt, clippy, 50 tests).
+
+
+---
+
+## 12. Latency / configuration pass (0.2.2)
+
+Measured against qwen4-max via DashScope, same screenshot and prompt.
+
+| variant | total | first token | completion | reasoning tokens |
+|---|---|---|---|---|
+| default (thinking on / high) | 3.65 s | 3.01 s | 43 | 30 |
+| `reasoning_effort=low` | 2.33 s | 1.65 s | 44 | 16 |
+| `enable_thinking=false` | 2.10 s | 1.89 s | 4 | 0 |
+
+Image tokens by screenshot width: 1440 → 1307 (prompt 1681) · 1024 → 674 (1048) · 720 → 332 (706).
+`detail:low` did not change the image token count on this endpoint (still 1307).
+
+End-to-end A/B on the sandbox page (2-step "type hello canopy and submit", screenshot 1024),
+all three successful: **thinking auto 7 s · low 7 s · off 5 s**. The 1024 + low run took 2 steps
+in 7 s and the page logged `typed hello canopy` + `submit`.
+
+What changed:
+
+- `model.thinking` (`auto | off | low | high | xhigh`, default `low`), sent as
+  `reasoning_effort` / `enable_thinking`; `--thinking` flag and `CANOPY_THINKING` env
+- `screenshot_width` default 1024 (was 1440); `--screenshot-width`, `CANOPY_SCREENSHOT_WIDTH`
+- `model.max_tokens` default 512; `model.detail` now actually passed to `image_url` (was dead config)
+- `self_knowledge = "auto"` — the About-Canopy block (~600 tokens) is only injected when the goal
+  looks like a question about Canopy; `always` / `never` override it
+- prompt: prefer 1–3 command lines per reply, short `done` summaries
+- fast path: refresh/reload, new window, minimize, full screen
+- new env overrides: CANOPY_THINKING, CANOPY_DETAIL, CANOPY_MAX_TOKENS, CANOPY_TEMPERATURE,
+  CANOPY_TIMEOUT_SECS, CANOPY_HISTORY_STEPS, CANOPY_SELF_KNOWLEDGE
+- new: [docs/configuration.md](configuration.md); 56 tests (38 core + 4 SSE + 6 MCP + 3 key-combo
+  + 5 UI-state)
+
+One real task was misdirected because the sandbox Chrome window did not stay frontmost (the
+observation said `app DeepSeek Harness`): it clicked inside the harness window and typed
+"hello canopy" there. It was re-run after re-activating Chrome (the successful run above). Not a
+Canopy bug — a test-setup mistake — but recorded here for honesty.

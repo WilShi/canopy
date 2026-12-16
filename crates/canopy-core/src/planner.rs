@@ -44,8 +44,8 @@ Rules:
 - Coordinates are pixels in the {image_width}x{image_height} screenshot attached to this message, origin top-left.
 - Each line is executed the moment you finish writing it. Look at the screen first; never guess a coordinate.
 - If the target is not visible, scroll, wait, or open the app first, then stop and let the next screenshot come back.
-- At most 8 command lines per reply, then stop. A new screenshot is sent after your reply.
-- When the goal is complete, reply with exactly one line: done <summary>.
+- Prefer 1-3 command lines per reply; use up to 8 only when the whole sequence is predictable, then stop. A new screenshot is sent after your reply.
+- When the goal is complete, reply with exactly one line: done <summary> (a short sentence, at most ~15 words).
 - When it cannot be done, reply with: fail <reason>.
 - Never write commentary. Never explain. Only commands.
 "#,
@@ -93,6 +93,7 @@ pub fn build_messages(
     step: u32,
     current: &Observation,
     history: &[HistoryStep],
+    detail: Option<&str>,
 ) -> Vec<Message> {
     let mut msgs = vec![Message::text("system", system)];
     msgs.push(Message::text("user", format!("GOAL: {goal}")));
@@ -123,7 +124,11 @@ pub fn build_messages(
         current.accessibility.as_deref(),
     );
     match &current.screenshot_data_url {
-        Some(img) => msgs.push(Message::text_and_images(text, std::slice::from_ref(img))),
+        Some(img) => msgs.push(Message::text_and_images_detail(
+            text,
+            std::slice::from_ref(img),
+            detail,
+        )),
         None => msgs.push(Message::text("user", text)),
     }
     msgs
@@ -164,6 +169,46 @@ impl LineBuffer {
             Some(s)
         }
     }
+}
+
+/// Does this goal look like a question about Canopy itself?
+/// Cheap keyword check so the ~600-token self-knowledge block is not paid for on
+/// every ordinary screen task (config.self_knowledge = "always" | "never" overrides).
+pub fn wants_self_knowledge(goal: &str) -> bool {
+    let g = goal.to_lowercase();
+    const HINTS: &[&str] = &[
+        "canopy",
+        "配置",
+        "设置",
+        "改模型",
+        "换模型",
+        "模型",
+        "快捷键",
+        "热键",
+        "怎么用",
+        "怎么装",
+        "安装",
+        "用法",
+        "功能",
+        "命令",
+        "参数",
+        "文档",
+        "readme",
+        "mcp",
+        "policy",
+        "config",
+        "setting",
+        "model",
+        "shortcut",
+        "hotkey",
+        "command",
+        "doctor",
+        "你能做什么",
+        "你是谁",
+        "介绍一下",
+        "help",
+    ];
+    HINTS.iter().any(|h| g.contains(h))
 }
 
 /// Facts about Canopy itself. Injected after the command contract so the model
@@ -272,6 +317,25 @@ mod tests {
     }
 
     #[test]
+    fn self_knowledge_is_only_injected_when_relevant() {
+        assert!(wants_self_knowledge("我想改一下模型和设置，应该怎么操作？"));
+        assert!(wants_self_knowledge("Canopy 有哪些功能？"));
+        assert!(wants_self_knowledge("怎么用 canopy ui"));
+        assert!(!wants_self_knowledge("打开 Safari 并访问 example.com"));
+        assert!(!wants_self_knowledge("把文本框填成 hello 并提交"));
+    }
+
+    #[test]
+    fn build_messages_passes_image_detail() {
+        let m = build_messages("sys", "goal", 1, &obs(), &[], Some("low"));
+        assert_eq!(m.last().unwrap().content[1]["image_url"]["detail"], "low");
+        let m2 = build_messages("sys", "goal", 1, &obs(), &[], None);
+        assert!(m2.last().unwrap().content[1]["image_url"]
+            .get("detail")
+            .is_none());
+    }
+
+    #[test]
     fn prompt_contains_the_contract() {
         let p = system_prompt(1440, 900, "macos");
         assert!(p.contains("1440x900"));
@@ -287,7 +351,7 @@ mod tests {
             results: vec!["click 10 20: ok".into()],
             screen_changed: true,
         }];
-        let msgs = build_messages("sys", "do a thing", 2, &o, &hist);
+        let msgs = build_messages("sys", "do a thing", 2, &o, &hist, Some("low"));
         assert_eq!(msgs[0].role, "system");
         assert_eq!(msgs[1].role, "user");
         assert_eq!(msgs[1].content, "GOAL: do a thing");
@@ -304,7 +368,7 @@ mod tests {
     #[test]
     fn first_step_has_one_image_and_says_step_one() {
         let o = obs();
-        let msgs = build_messages("sys", "goal", 1, &o, &[]);
+        let msgs = build_messages("sys", "goal", 1, &o, &[], None);
         assert_eq!(msgs.len(), 3);
         assert_eq!(msgs.last().unwrap().role, "user");
         assert!(msgs.last().unwrap().content.is_array());

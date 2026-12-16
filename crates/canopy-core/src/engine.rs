@@ -10,7 +10,9 @@ use crate::config::Config;
 use crate::event::*;
 use crate::intent::IntentRouter;
 use crate::llm::{Client, Message};
-use crate::planner::{build_messages, self_knowledge, system_prompt, HistoryStep, LineBuffer};
+use crate::planner::{
+    build_messages, self_knowledge, system_prompt, wants_self_knowledge, HistoryStep, LineBuffer,
+};
 use crate::platform::{Observation, Platform};
 use crate::policy::{Gate, PolicyMode};
 use anyhow::Result;
@@ -186,12 +188,24 @@ impl<'a> Engine<'a> {
                 max: self.cfg.max_steps,
             });
 
-            let system = format!(
-                "{}\n\n{}",
-                system_prompt(obs.width, obs.height, self.platform.name()),
-                self_knowledge(self.cfg)
-            );
-            let messages: Vec<Message> = build_messages(&system, goal, step, &obs, &history);
+            let base_system = system_prompt(obs.width, obs.height, self.platform.name());
+            let with_self = match self.cfg.self_knowledge.trim().to_ascii_lowercase().as_str() {
+                "always" | "on" | "true" => true,
+                "never" | "off" | "false" => false,
+                _ => wants_self_knowledge(goal),
+            };
+            let system = if with_self {
+                format!("{}\n\n{}", base_system, self_knowledge(self.cfg))
+            } else {
+                base_system
+            };
+            let detail = if self.cfg.model.detail.is_empty() {
+                None
+            } else {
+                Some(self.cfg.model.detail.as_str())
+            };
+            let messages: Vec<Message> =
+                build_messages(&system, goal, step, &obs, &history, detail);
 
             let mut linebuf = LineBuffer::new();
             let mut step_results: Vec<String> = Vec::new();

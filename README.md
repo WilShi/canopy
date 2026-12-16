@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-49%20offline-informational.svg)](#verification)
+[![Tests](https://img.shields.io/badge/tests-56%20offline-informational.svg)](#verification)
 
 **Screenshot → plan → act → screenshot**, in a loop. Simple commands never touch a model. Risky actions go through a deterministic gate. Everything streams, so the first click fires while the model is still writing the second command.
 
@@ -28,12 +28,14 @@
 > **New in 0.2.0** — the compact floating bar: `canopy ui` docks a 560 pt Skydive-style bar at the bottom of your screen. [See it →](#the-window-canopy-ui)
 >
 > **New in 0.2.1** — the model now knows Canopy's own settings, commands and shortcuts (ask it how to change the model), and the bar fixes the UX issues from a live trial: focus returns to the input after a task, the first click after switching apps is no longer swallowed, the watch pane refreshes its screenshot, and missing API keys show a hint.
+>
+> **New in 0.2.2** — latency knobs you can tune: `model.thinking` (default `low`), `screenshot_width` (default 1024), `model.max_tokens` 512, self-knowledge only when relevant, tighter output guidance, more fast-path shortcuts — full [configuration reference](docs/configuration.md).
 
 ## What it is
 
 Canopy lets a model **look at your screen and use your Mac**, while you watch:
 
-- **It sees**: a downscaled screenshot (1440×936), the frontmost app, an optional accessibility line.
+- **It sees**: a downscaled screenshot (1024×666 by default, see `screenshot_width`), the frontmost app, an optional accessibility line.
 - **It plans**: the model answers with a handful of plain-text lines — `click 512 318`, `type "hello"`, `done`.
 - **It acts**: real CGEvent mouse and keyboard, `open_app`, `open_url`, `say`.
 - **It loops**: after each round a fresh screenshot is compared with the old one; `SCREEN CHANGED` / `SCREEN UNCHANGED` go back into the prompt.
@@ -185,10 +187,33 @@ A prebuilt macOS arm64 tarball is on the [releases page](https://github.com/WilS
 | `canopy demo` | Offline scripted transcript (no network, no screen) |
 
 Global flags: `--model`, `--base-url`, `--policy dry_run|review|auto`, `--max-steps N`,
-`--ax` (add a short accessibility summary), `--config PATH`.
+`--thinking auto|off|low|high|xhigh`, `--screenshot-width N`, `--ax` (add a short accessibility
+summary), `--config PATH`.
 
 `canopy run --show-stream` also prints each plan line, the gate decision and each observation
 (that is what the screenshot above shows).
+
+## Configuration
+
+Every knob can be set from a flag, an environment variable, or the TOML config file (in that
+precedence: CLI flag > env > `~/Library/Application Support/canopy/config.toml` > default).
+`canopy config --init` writes a starter file; `canopy config` prints the effective config.
+
+The full reference is [docs/configuration.md](docs/configuration.md). The knobs that affect speed:
+
+| setting | default | effect |
+|---|---|---|
+| `model.thinking` | `low` | `auto` / `off` / `low` / `high` / `xhigh` — qwen4-max, same round: auto 3.65 s → low 2.33 s → off 2.10 s |
+| `screenshot_width` | `1024` | image tokens: 1440 → 1307, 1024 → 674, 720 → 332 |
+| `model.max_tokens` | `512` | cap on output tokens for one planning call |
+| `history_steps` | `6` | previous rounds kept in the prompt (text only) |
+| `self_knowledge` | `auto` | inject the About-Canopy block only when the goal is about Canopy (`always` / `never` to override) |
+| `model.detail` | `low` | image detail hint (low / high / auto) |
+
+```bash
+canopy --thinking off --screenshot-width 720 run "…"    # fastest
+canopy --thinking high --screenshot-width 1440 run "…"  # most accurate
+```
 
 ## The command language
 
@@ -311,7 +336,7 @@ All claims in this README were exercised on 2026-12-16; the full report is
 
 | Check | Result |
 |---|---|
-| `cargo test --workspace` — 31 core + 4 SSE-loop + 6 MCP + 3 key-combo + 5 UI-state | **49 / 49 pass** |
+| `cargo test --workspace` — 38 core + 4 SSE-loop + 6 MCP + 3 key-combo + 5 UI-state | **56 / 56 pass** |
 | `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` | clean |
 | Real macOS input against the sandbox page — click, double-click, right-click, CJK typing, Enter, scroll, drag | **8 / 8 pass** |
 | `open_url` / `open_app` / `wait` | pass |
@@ -361,7 +386,7 @@ python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
 ```bash
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
-cargo test --workspace          # 49 tests, no network, no screen
+cargo test --workspace          # 56 tests, no network, no screen
 python3 scripts/sandbox/e2e.py  # real macOS input E2E (Chrome required)
 bash scripts/build_bar.sh        # build the native floating bar (needs clang)
 ```

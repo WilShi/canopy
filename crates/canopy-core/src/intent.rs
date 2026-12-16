@@ -159,6 +159,18 @@ impl IntentRouter {
             (&["find", "查找", "搜索"], "cmd+f", "find"),
             (&["new tab", "新标签页", "打开新标签"], "cmd+t", "new-tab"),
             (
+                &["refresh", "reload", "刷新", "重新载入"],
+                "cmd+r",
+                "refresh",
+            ),
+            (&["new window", "新窗口"], "cmd+n", "new-window"),
+            (&["minimize", "最小化"], "cmd+m", "minimize"),
+            (
+                &["full screen", "fullscreen", "全屏"],
+                "cmd+ctrl+f",
+                "full-screen",
+            ),
+            (
                 &["close tab", "关闭标签页", "关掉这个标签"],
                 "cmd+w",
                 "close-tab",

@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-49%20offline-informational.svg)](#验证)
+[![Tests](https://img.shields.io/badge/tests-56%20offline-informational.svg)](#验证)
 
 **截图 → 规划 → 执行 → 再截图**，一轮一轮来。简单命令完全不经过模型；有风险的动作要过一道确定性闸门。全程流式：模型还在写第二行，第一个点击就已经落下去了。
 
@@ -28,12 +28,14 @@
 > **0.2.0 新增** —— 小巧的悬浮条：`canopy ui` 在屏幕底部停一条 560 pt 的 Skydive 式浮条。[去看看 →](#界面canopy-ui)
 >
 > **0.2.1 新增** —— 模型现在知道 Canopy 自己的设置、命令和快捷键（可以问它怎么改模型）；浮条修了实测里发现的交互问题：任务完成后焦点回到输入框、切过 App 后第一次点击不再被吞、watch 面板截图会刷新、没配 API key 会有提示。
+>
+> **0.2.2 新增** —— 一堆可调的延迟/成本开关：`model.thinking`（默认 `low`）、`screenshot_width`（默认 1024）、`model.max_tokens` 512、self-knowledge 只在相关时注入、更紧的输出约束、更多 fast path；完整[配置参考](docs/configuration.md)。
 
 ## 它是什么
 
 Canopy 让模型**看你的屏幕、用你的 Mac**，你在旁边看着：
 
-- **看**：一张缩小的截图（1440×936）、前台 App、可选的一行辅助功能摘要
+- **看**：一张缩小的截图（默认 1024×666，见 `screenshot_width`）、前台 App、可选的一行辅助功能摘要
 - **规划**：模型用几行纯文本回答 —— `click 512 318`、`type "hello"`、`done`
 - **动手**：真正的 CGEvent 鼠标键盘、`open_app`、`open_url`、`say`
 - **循环**：每轮结束重新截图、和上一张比指纹，`SCREEN CHANGED` / `SCREEN UNCHANGED` 写回下一轮提示
@@ -175,9 +177,31 @@ export CANOPY_BASE_URL=https://api.openai.com/v1  # 或 DashScope / OpenRouter /
 | `canopy demo` | 离线脚本演示（不联网、不碰屏幕） |
 
 全局参数：`--model`、`--base-url`、`--policy dry_run|review|auto`、`--max-steps N`、
-`--ax`（附带简要辅助功能摘要）、`--config PATH`。
+`--thinking auto|off|low|high|xhigh`、`--screenshot-width N`、`--ax`（附带简要辅助功能摘要）、`--config PATH`。
 
 `canopy run --show-stream` 会打印每一行计划、闸门判定和每次观察 —— 就是上面那张截图的样子。
+
+## 配置
+
+每个开关都能用命令行参数、环境变量或 TOML 配置文件设置（优先级：命令行 > 环境变量 >
+`~/Library/Application Support/canopy/config.toml` > 默认值）。`canopy config --init` 生成初始配置，
+`canopy config` 打印生效配置。
+
+完整参考：[docs/configuration.md](docs/configuration.md)。影响速度的几项：
+
+| 设置 | 默认 | 效果 |
+|---|---|---|
+| `model.thinking` | `low` | `auto` / `off` / `low` / `high` / `xhigh` —— qwen4-max 同一轮：auto 3.65 s → low 2.33 s → off 2.10 s |
+| `screenshot_width` | `1024` | image tokens：1440 → 1307，1024 → 674，720 → 332 |
+| `model.max_tokens` | `512` | 一次规划调用的输出上限 |
+| `history_steps` | `6` | 提示词里保留的上一轮数量（仅文字） |
+| `self_knowledge` | `auto` | 只在问 Canopy 自身时才注入 About-Canopy 块（可用 `always` / `never`） |
+| `model.detail` | `low` | 图片 detail 提示（low / high / auto） |
+
+```bash
+canopy --thinking off --screenshot-width 720 run "…"    # 最快
+canopy --thinking high --screenshot-width 1440 run "…"  # 最准
+```
 
 ## 命令语言
 
@@ -293,7 +317,7 @@ claude mcp add canopy -- /path/to/canopy mcp
 
 | 检查 | 结果 |
 |---|---|
-| `cargo test --workspace` —— 31 core + 4 SSE 循环 + 6 MCP + 3 按键 + 5 UI 状态 | **49 / 49 通过** |
+| `cargo test --workspace` —— 38 core + 4 SSE 循环 + 6 MCP + 3 按键 + 5 UI 状态 | **56 / 56 通过** |
 | `cargo clippy --all-targets -- -D warnings`、`cargo fmt --check` | 干净 |
 | 真机输入（沙盒页）—— 单击、双击、右键、中文输入、回车、滚动、拖拽 | **8 / 8 通过** |
 | `open_url` / `open_app` / `wait` | 通过 |
@@ -342,7 +366,7 @@ python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
 ```bash
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
-cargo test --workspace          # 49 个测试，不联网、不碰屏幕
+cargo test --workspace          # 56 个测试，不联网、不碰屏幕
 python3 scripts/sandbox/e2e.py  # 真机输入 E2E（需要 Chrome）
 bash scripts/build_bar.sh        # 编译原生浮条（需要 clang）
 ```

@@ -26,9 +26,24 @@ impl Message {
 
     /// A user message with a text prompt and one or more image data URLs.
     pub fn text_and_images(text: impl Into<String>, images: &[String]) -> Self {
+        Self::text_and_images_detail(text, images, None)
+    }
+
+    /// Same, with an optional vision detail hint (OpenAI: low | high | auto).
+    pub fn text_and_images_detail(
+        text: impl Into<String>,
+        images: &[String],
+        detail: Option<&str>,
+    ) -> Self {
         let mut parts = vec![json!({ "type": "text", "text": text.into() })];
         for img in images {
-            parts.push(json!({ "type": "image_url", "image_url": { "url": img } }));
+            let mut image_url = json!({ "url": img });
+            if let Some(d) = detail {
+                if !d.is_empty() {
+                    image_url["detail"] = json!(d);
+                }
+            }
+            parts.push(json!({ "type": "image_url", "image_url": image_url }));
         }
         Message {
             role: "user".to_string(),
@@ -48,6 +63,12 @@ pub struct ChatRequest {
     pub stream: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stream_options: Option<Value>,
+    /// Reasoning budget hint for reasoning-capable endpoints (qwen4-max: low | high | xhigh).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<String>,
+    /// DashScope/Qwen switch to disable thinking entirely.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enable_thinking: Option<bool>,
 }
 
 #[derive(Debug, Clone)]
@@ -58,6 +79,10 @@ pub struct Client {
     pub timeout: Duration,
     pub max_tokens: u32,
     pub temperature: Option<f32>,
+    /// "auto" | "off" | "low" | "high" | "xhigh"
+    pub thinking: String,
+    /// Vision detail hint passed to image_url (low | high | auto)
+    pub detail: String,
 }
 
 impl Client {
@@ -73,6 +98,8 @@ impl Client {
             timeout: Duration::from_secs(90),
             max_tokens: 1024,
             temperature: None,
+            thinking: "auto".to_string(),
+            detail: "low".to_string(),
         }
     }
 
@@ -85,6 +112,25 @@ impl Client {
         self.max_tokens = max_tokens;
         self.temperature = temperature;
         self
+    }
+
+    pub fn with_thinking(mut self, thinking: &str) -> Self {
+        self.thinking = thinking.to_string();
+        self
+    }
+
+    pub fn with_detail(mut self, detail: &str) -> Self {
+        self.detail = detail.to_string();
+        self
+    }
+
+    /// Build the client from Canopy's Config (one place for every model setting).
+    pub fn from_config(cfg: &crate::config::Config) -> Client {
+        Client::new(&cfg.model.base_url, &cfg.model.api_key, &cfg.model.model)
+            .with_timeout(cfg.model.timeout_secs)
+            .with_limits(cfg.model.max_tokens, cfg.model.temperature)
+            .with_thinking(&cfg.model.thinking)
+            .with_detail(&cfg.model.detail)
     }
 
     pub fn endpoint(&self, path: &str) -> String {
@@ -109,6 +155,7 @@ impl Client {
     pub fn complete(&self, system: &str, messages: &[Message]) -> Result<String> {
         let mut all = vec![Message::text("system", system)];
         all.extend(messages.iter().cloned());
+        let (effort, thinking) = thinking_fields(&self.thinking);
         let body = ChatRequest {
             model: self.model.clone(),
             messages: all,
@@ -116,6 +163,8 @@ impl Client {
             temperature: None,
             stream: None,
             stream_options: None,
+            reasoning_effort: effort.map(str::to_string),
+            enable_thinking: thinking,
         };
         let resp = self.post("/chat/completions", &body)?;
         let v: Value = resp.into_json().context("response was not JSON")?;
@@ -140,6 +189,7 @@ impl Client {
     ) -> Result<String> {
         let mut all = vec![Message::text("system", system)];
         all.extend(messages.iter().cloned());
+        let (effort, thinking) = thinking_fields(&self.thinking);
         let body = ChatRequest {
             model: self.model.clone(),
             messages: all,
@@ -147,6 +197,8 @@ impl Client {
             temperature: self.temperature,
             stream: Some(true),
             stream_options: Some(json!({ "include_usage": false })),
+            reasoning_effort: effort.map(str::to_string),
+            enable_thinking: thinking,
         };
         let resp = self.post("/chat/completions", &body)?;
         let reader = BufReader::new(resp.into_reader());
@@ -223,6 +275,20 @@ impl Client {
     }
 }
 
+/// Map the "model.thinking" setting to wire fields.
+/// "auto" sends nothing (provider default); "off" disables Qwen/DashScope thinking;
+/// low/high/xhigh become "reasoning_effort".
+pub fn thinking_fields(mode: &str) -> (Option<&'static str>, Option<bool>) {
+    match mode.trim().to_ascii_lowercase().as_str() {
+        "off" | "false" | "none" | "0" | "disabled" | "disable" => (None, Some(false)),
+        "low" => (Some("low"), None),
+        "medium" | "med" => (Some("medium"), None),
+        "high" => (Some("high"), None),
+        "xhigh" | "max" => (Some("xhigh"), None),
+        _ => (None, None),
+    }
+}
+
 fn truncate(s: &str, n: usize) -> &str {
     let mut end = 0;
     for (i, _) in s.char_indices().take(n) {
@@ -255,10 +321,32 @@ mod tests {
             temperature: None,
             stream: Some(true),
             stream_options: Some(json!({ "include_usage": false })),
+            reasoning_effort: None,
+            enable_thinking: None,
         };
         let v = serde_json::to_value(&body).unwrap();
         assert_eq!(v["stream"], true);
         assert!(v.get("temperature").is_none());
+        assert!(v.get("reasoning_effort").is_none());
+        assert!(v.get("enable_thinking").is_none());
+    }
+
+    #[test]
+    fn thinking_mode_maps_to_wire_fields() {
+        assert_eq!(thinking_fields("auto"), (None, None));
+        assert_eq!(thinking_fields("off"), (None, Some(false)));
+        assert_eq!(thinking_fields("low"), (Some("low"), None));
+        assert_eq!(thinking_fields("high"), (Some("high"), None));
+        assert_eq!(thinking_fields("xhigh"), (Some("xhigh"), None));
+    }
+
+    #[test]
+    fn image_detail_is_passed_only_when_given() {
+        let imgs = vec!["data:image/jpeg;base64,AAA".to_string()];
+        let m = Message::text_and_images_detail("look", &imgs, Some("low"));
+        assert_eq!(m.content[1]["image_url"]["detail"], "low");
+        let m2 = Message::text_and_images("look", &imgs);
+        assert!(m2.content[1]["image_url"].get("detail").is_none());
     }
 
     #[test]

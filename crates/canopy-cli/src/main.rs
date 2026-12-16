@@ -37,6 +37,12 @@ struct Cli {
     /// Ask System Events for a short accessibility summary on every look.
     #[arg(long, global = true)]
     ax: bool,
+    /// Thinking budget: auto | off | low | high | xhigh (overrides model.thinking).
+    #[arg(long, global = true)]
+    thinking: Option<String>,
+    /// Downscaled screenshot width in pixels (overrides screenshot_width).
+    #[arg(long, global = true)]
+    screenshot_width: Option<u32>,
     /// Path to config.toml (default: macOS ~/Library/Application Support/canopy/config.toml).
     #[arg(long, global = true)]
     config: Option<String>,
@@ -125,6 +131,12 @@ fn main() {
     if cli.ax {
         cfg.ax_summary = true;
     }
+    if let Some(t) = &cli.thinking {
+        cfg.model.thinking = t.clone();
+    }
+    if let Some(w) = cli.screenshot_width {
+        cfg.screenshot_width = w;
+    }
 
     let result = match &cli.cmd {
         Cmd::Run {
@@ -159,13 +171,7 @@ fn main() {
 // ------------------------------------------------------------------ helpers --
 
 fn client_for(cfg: &Config) -> Client {
-    Client::new(
-        cfg.model.base_url.clone(),
-        cfg.model.api_key.clone(),
-        cfg.model.model.clone(),
-    )
-    .with_timeout(cfg.model.timeout_secs)
-    .with_limits(cfg.model.max_tokens, cfg.model.temperature)
+    Client::from_config(cfg)
 }
 
 fn platform_for(cfg: &Config) -> MacPlatform {

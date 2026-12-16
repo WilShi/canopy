@@ -26,6 +26,10 @@ pub struct ModelSettings {
     pub timeout_secs: u64,
     /// Image detail hint for vision models: low | high | auto.
     pub detail: String,
+    /// Thinking / reasoning budget for reasoning-capable models:
+    /// "auto" (send nothing; provider default) | "off" (enable_thinking=false) |
+    /// "low" | "high" | "xhigh" (reasoning_effort).
+    pub thinking: String,
 }
 
 impl Default for ModelSettings {
@@ -35,9 +39,10 @@ impl Default for ModelSettings {
             model: DEFAULT_MODEL.to_string(),
             api_key: String::new(),
             temperature: None,
-            max_tokens: 1024,
+            max_tokens: 512,
             timeout_secs: 90,
             detail: "low".to_string(),
+            thinking: "low".to_string(),
         }
     }
 }
@@ -95,6 +100,10 @@ pub struct Config {
     pub show_stream: bool,
     /// Ask System Events for a short accessibility summary on every look.
     pub ax_summary: bool,
+    /// When to inject the "About Canopy" self-knowledge block into the prompt:
+    /// "auto" (only when the goal looks like a question about Canopy itself),
+    /// "always", or "never".
+    pub self_knowledge: String,
 }
 
 impl Default for Config {
@@ -105,12 +114,13 @@ impl Default for Config {
             policy: "review".to_string(),
             max_steps: DEFAULT_MAX_STEPS,
             history_steps: 6,
-            screenshot_width: 1440,
+            screenshot_width: 1024,
             extra_risky_phrases: Vec::new(),
             dangerous_keys: Vec::new(),
             no_fast_path: false,
             show_stream: false,
             ax_summary: false,
+            self_knowledge: "auto".to_string(),
         }
     }
 }
@@ -170,6 +180,35 @@ impl Config {
                 self.screenshot_width = n;
             }
         }
+        if let Some(v) = env("CANOPY_THINKING") {
+            self.model.thinking = v;
+        }
+        if let Some(v) = env("CANOPY_DETAIL") {
+            self.model.detail = v;
+        }
+        if let Some(v) = env("CANOPY_MAX_TOKENS") {
+            if let Ok(n) = v.parse() {
+                self.model.max_tokens = n;
+            }
+        }
+        if let Some(v) = env("CANOPY_TEMPERATURE") {
+            if let Ok(x) = v.parse() {
+                self.model.temperature = Some(x);
+            }
+        }
+        if let Some(v) = env("CANOPY_TIMEOUT_SECS") {
+            if let Ok(n) = v.parse() {
+                self.model.timeout_secs = n;
+            }
+        }
+        if let Some(v) = env("CANOPY_HISTORY_STEPS") {
+            if let Ok(n) = v.parse() {
+                self.history_steps = n;
+            }
+        }
+        if let Some(v) = env("CANOPY_SELF_KNOWLEDGE") {
+            self.self_knowledge = v;
+        }
     }
 
     pub fn save_to(&self, path: &PathBuf) -> anyhow::Result<()> {
@@ -192,4 +231,49 @@ pub fn starter_config() -> Config {
     let mut c = Config::default();
     c.model.api_key = String::new();
     c
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn optimization_defaults_are_set() {
+        let c = Config::default();
+        assert_eq!(c.screenshot_width, 1024);
+        assert_eq!(c.model.max_tokens, 512);
+        assert_eq!(c.model.thinking, "low");
+        assert_eq!(c.model.detail, "low");
+        assert_eq!(c.self_knowledge, "auto");
+    }
+
+    #[test]
+    fn env_can_override_the_optimization_knobs() {
+        let keys = [
+            "CANOPY_THINKING",
+            "CANOPY_SELF_KNOWLEDGE",
+            "CANOPY_MAX_TOKENS",
+            "CANOPY_HISTORY_STEPS",
+            "CANOPY_SCREENSHOT_WIDTH",
+        ];
+        let old: Vec<_> = keys.iter().map(|k| std::env::var(k).ok()).collect();
+        std::env::set_var("CANOPY_THINKING", "off");
+        std::env::set_var("CANOPY_SELF_KNOWLEDGE", "always");
+        std::env::set_var("CANOPY_MAX_TOKENS", "256");
+        std::env::set_var("CANOPY_HISTORY_STEPS", "2");
+        std::env::set_var("CANOPY_SCREENSHOT_WIDTH", "720");
+        let mut c = Config::default();
+        c.apply_env();
+        for (k, v) in keys.iter().zip(old) {
+            match v {
+                Some(v) => std::env::set_var(k, v),
+                None => std::env::remove_var(k),
+            }
+        }
+        assert_eq!(c.model.thinking, "off");
+        assert_eq!(c.self_knowledge, "always");
+        assert_eq!(c.model.max_tokens, 256);
+        assert_eq!(c.history_steps, 2);
+        assert_eq!(c.screenshot_width, 720);
+    }
 }
