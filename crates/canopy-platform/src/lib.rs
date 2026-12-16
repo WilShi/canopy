@@ -1,10 +1,11 @@
 //! Platform layer for Canopy.
 //!
-//! On macOS this is a real implementation: `screencapture` for pixels,
-//! `enigo` (CGEvent) for input, JXA for screen metrics and the frontmost app,
-//! and an optional System Events accessibility summary. On other systems the
-//! crate still compiles and everything reports "unsupported" cleanly — the
-//! engine itself is platform-free and already has tests.
+//! macOS: screencapture + enigo + JXA (the original, fully tested backend).
+//! Linux: xdotool input + scrot/grim/ImageMagick screenshots (experimental).
+//! Windows: PowerShell screenshots + user32 input (experimental).
+//! The engine itself is platform-free and has tests that run everywhere.
+
+pub mod img;
 
 #[cfg(target_os = "macos")]
 pub mod keys;
@@ -13,7 +14,17 @@ pub mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::MacPlatform;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
+pub mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::LinuxPlatform as MacPlatform;
+
+#[cfg(target_os = "windows")]
+pub mod windows;
+#[cfg(target_os = "windows")]
+pub use windows::WindowsPlatform as MacPlatform;
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
 pub mod unsupported;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
 pub use unsupported::MacPlatform;

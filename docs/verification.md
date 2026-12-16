@@ -415,3 +415,26 @@ the recording step itself was replaced by voice.record_command for the tests).
 
 GitHub Actions [run 49792183627](https://github.com/WilShi/canopy/actions/runs/49792183627):
 `test (ubuntu-latest)` and `test (macos-latest)` both **success** (fmt, clippy, 57 tests).
+
+
+---
+
+## 14. Cross-platform backends + provider/local-model presets (0.4.0)
+
+| Check | Result |
+|---|---|
+| `cargo check --workspace --target x86_64-pc-windows-gnu` | pass |
+| `cargo check --workspace --target x86_64-unknown-linux-gnu` (ring compiled with a zig-cc wrapper) | pass |
+| `cargo clippy --workspace --target ... -- -D warnings` for both targets | pass |
+| macOS: cargo fmt / clippy / test | pass (60 tests) |
+| `canopy providers` lists 7 presets | pass |
+| `CANOPY_CONFIG=/tmp/… canopy setup --provider ollama --model qwen3-vl:8b --yes` writes config.toml | pass (base_url http://localhost:11434/v1, api_key empty) |
+
+Added: `linux.rs` (xdotool input; scrot/import/gnome-screenshot/grim capture; ImageMagick/ffmpeg
+downscale; xdg-open; spd-say), `windows.rs` (PowerShell System.Drawing screenshot; user32
+SetCursorPos/mouse_event/keybd_event; clipboard+SendKeys typing), shared image_dims helper
+(PNG/JPEG headers), platform presets module + `canopy setup` / `canopy providers` commands.
+
+Honest limits: neither Linux nor Windows backend has been exercised on a live desktop — they are
+compile- and clippy-checked only. The floating bar stays macOS-only (AppKit). Linux is X11-first;
+Wayland capture depends on grim/gnome-screenshot and xdotool does not work on Wayland input.

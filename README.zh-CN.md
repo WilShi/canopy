@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-57%20offline-informational.svg)](#验证)
+[![Tests](https://img.shields.io/badge/tests-60%20offline-informational.svg)](#验证)
 
 **截图 → 规划 → 执行 → 再截图**，一轮一轮来。简单命令完全不经过模型；有风险的动作要过一道确定性闸门。全程流式：模型还在写第二行，第一个点击就已经落下去了。
 
@@ -19,7 +19,7 @@
 
 ## 目录
 
-- [它是什么](#它是什么) · [为什么又写一个？](#为什么又写一个) · [截图](#截图) · [界面](#界面canopy-ui) · [语音输入](#语音输入) ·
+- [它是什么](#它是什么) · [为什么又写一个？](#为什么又写一个) · [截图](#截图) · [界面](#界面canopy-ui) · [语音输入](#语音输入) · [平台与本地模型](#平台与本地模型) ·
   [快速开始](#快速开始) · [子命令](#子命令) · [命令语言](#命令语言) ·
   [工作原理](#工作原理) · [安全](#安全) · [MCP](#mcp让别的-agent-驱动-canopy) ·
   [验证](#验证) · [局限](#局限) · [Roadmap](#roadmap) · [开发](#开发) · [FAQ](#faq) ·
@@ -30,6 +30,8 @@
 > **0.2.1 新增** —— 模型现在知道 Canopy 自己的设置、命令和快捷键（可以问它怎么改模型）；浮条修了实测里发现的交互问题：任务完成后焦点回到输入框、切过 App 后第一次点击不再被吞、watch 面板截图会刷新、没配 API key 会有提示。
 >
 > **0.2.2 新增** —— 一堆可调的延迟/成本开关：`model.thinking`（默认 `low`）、`screenshot_width`（默认 1024）、`model.max_tokens` 512、self-knowledge 只在相关时注入、更紧的输出约束、更多 fast path；完整[配置参考](docs/configuration.md)。
+>
+> **0.4.0 新增** —— Linux (X11) 和 Windows 平台后端（实验性，已做编译检查）；`canopy setup` / `canopy providers` 预设（OpenAI、DashScope、OpenRouter、Ollama、LM Studio、vLLM）；本地模型文档。
 >
 > **0.3.0 新增** —— **语音输入**：浮条的 🎤 按钮（或 ⌥⇧Space）录一段 → 你配置的语音识别模型转写（Whisper 兼容 `/audio/transcriptions`，或 Qwen3-ASR-Flash 的 `input_audio`）→ 文字填进目标框。见[语音输入](#语音输入) 和 [与 Freefall 的对比](docs/comparison.md)。
 
@@ -242,6 +244,35 @@ canopy --thinking off --screenshot-width 720 run "…"    # 最快
 canopy --thinking high --screenshot-width 1440 run "…"  # 最准
 ```
 
+## 平台与本地模型
+
+| 系统 | 后端 | 状态 |
+|---|---|---|
+| **macOS 14+** | screencapture + enigo (CGEvent) + JXA + `say` | 参考后端，端到端实测过 |
+| **Linux (X11)** | `xdotool` 输入；`scrot` / ImageMagick `import` / `gnome-screenshot` / `grim` 截图；`xdg-open`；`spd-say` | 已过编译检查；实验性，还没有桌面 CI |
+| **Windows 10+** | PowerShell + System.Drawing 截图；user32 `SetCursorPos` / `mouse_event` / `keybd_event`；剪贴板 + SendKeys 输入文字 | 已过编译检查；实验性，还没有桌面 CI |
+
+Linux：`sudo apt install xdotool scrot imagemagick`（Wayland 用 `grim` 或 `gnome-screenshot`）。
+Windows 只需要系统自带的 PowerShell。浮条 UI 目前仅 macOS（AppKit）；Linux/Windows 用 CLI 和 MCP。
+
+### 本地模型与供应商预设
+
+一切都是 OpenAI 兼容的，所以本地服务器只是换一个 `base_url`：
+
+```bash
+canopy providers                              # 看预设
+canopy setup --provider ollama --model qwen3-vl:8b --yes
+canopy setup --provider lmstudio --yes         # http://localhost:1234/v1
+canopy setup --provider vllm --model my-model --yes
+canopy setup --provider dashscope              # qwen4-max
+canopy setup --provider openrouter --model openrouter/auto
+```
+
+预设：`dashscope`、`openai`、`openrouter`、`ollama`（localhost:11434）、`lmstudio`（localhost:1234）、
+`vllm`（localhost:8000）、`custom`。`canopy setup` 不给参数时会交互式问 model/base_url/key（`--yes` 用默认）；
+已有 config.toml 会备份成 `.bak`。本地预设不需要 API key。全本地语音：把 `voice.base_url` 指到本地
+whisper.cpp server —— 见 [docs/configuration.md](docs/configuration.md#speech-to-text-providers)。
+
 ## 命令语言
 
 计划就是纯文本，**一行一条命令**。解析器会去掉代码围栏和列表编号、忽略散文、遇到畸形命令拒绝瞎猜。
@@ -356,7 +387,7 @@ claude mcp add canopy -- /path/to/canopy mcp
 
 | 检查 | 结果 |
 |---|---|
-| `cargo test --workspace` —— 39 core + 4 SSE 循环 + 6 MCP + 3 按键 + 5 UI 状态 | **57 / 57 通过** |
+| `cargo test --workspace` —— 40 core + 4 SSE 循环 + 6 MCP + 5 platform + 5 UI 状态 | **60 / 60 通过** |
 | `cargo clippy --all-targets -- -D warnings`、`cargo fmt --check` | 干净 |
 | 真机输入（沙盒页）—— 单击、双击、右键、中文输入、回车、滚动、拖拽 | **8 / 8 通过** |
 | `open_url` / `open_app` / `wait` | 通过 |
@@ -383,7 +414,7 @@ python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
 
 ## 局限
 
-- **仅 macOS**。平台层是 macOS；核心引擎、CLI 解析、MCP server 在任何平台都能编。
+- **平台**：macOS 是实测的参考后端；Linux (X11) 和 Windows 后端在 0.4.0 加入，但目前只过了编译检查，还没在真实桌面上跑过。浮条仅 macOS。
 - **没有连续视频和实时音频**。公开模型 API 给不了这条通道；每轮一张截图是诚实的上限。
 - **界面是一条小浮条**（AppKit 面板 + WKWebView）加可选 dashboard，还不是完整 macOS App：暂时没有窗口外的点击标注/overlay。
 - **语音输入**（0.3.0）：浮条 🎤 或 ⌥⇧Space 录一段 → 可配置的 ASR 模型转写 → 填进目标框；`canopy talk` 是终端循环。需要 `ffmpeg` + 麦克风权限。还不支持流式增量转写 / 本地模型一键下载（可以自己跑 whisper.cpp server 然后把 `voice.base_url` 指过去）。
@@ -410,7 +441,7 @@ python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
 ```bash
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
-cargo test --workspace          # 57 个测试，不联网、不碰屏幕
+cargo test --workspace          # 60 个测试，不联网、不碰屏幕
 python3 scripts/sandbox/e2e.py  # 真机输入 E2E（需要 Chrome）
 bash scripts/build_bar.sh        # 编译原生浮条（需要 clang）
 ```

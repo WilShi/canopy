@@ -186,3 +186,36 @@ The process that runs `canopy ui` (your terminal) needs Microphone access in
 System Settings → Privacy & Security → Microphone. The first `canopy talk` / 🎤 may trigger the
 prompt. If you prefer another recorder, set `voice.record_command` to a shell command with `%s`
 for the output path (e.g. `rec -q -t wav %s trim 0 8`).
+
+
+## Provider presets: `canopy setup`
+
+```bash
+canopy providers                                            # list presets
+canopy setup --provider ollama --model qwen3-vl:8b --yes    # local Ollama, no key
+canopy setup --provider lmstudio --yes                      # http://localhost:1234/v1
+canopy setup --provider vllm --model my-vision-model --yes  # http://localhost:8000/v1
+canopy setup --provider dashscope                           # qwen4-max
+canopy setup --provider openrouter --model openrouter/auto
+canopy setup --provider openai --model gpt-5.2
+```
+
+| preset | base_url | suggested model | key env |
+|---|---|---|---|
+| `dashscope` | https://dashscope.aliyuncs.com/compatible-mode/v1 | qwen4-max | DASHSCOPE_API_KEY |
+| `openai` | https://api.openai.com/v1 | gpt-5.2 | OPENAI_API_KEY |
+| `openrouter` | https://openrouter.ai/api/v1 | openrouter/auto | OPENROUTER_API_KEY |
+| `ollama` | http://localhost:11434/v1 | qwen3-vl:8b | — (local) |
+| `lmstudio` | http://localhost:1234/v1 | local-model | — (local) |
+| `vllm` | http://localhost:8000/v1 | local-model | — (local) |
+| `custom` | anything | anything | CANOPY_API_KEY |
+
+`canopy setup` is interactive unless you pass flags / `--yes`. It backs up an existing config to
+`config.toml.bak`, writes the new one, and tells you the next command (`canopy doctor`, `canopy ui`).
+Local setups need no API key; pick a vision-capable model in Ollama / LM Studio / vLLM.
+
+### Platforms
+
+macOS is the tested backend. Linux (X11: `xdotool`, `scrot`/`import`/`gnome-screenshot`/`grim`,
+`xdg-open`, `spd-say`) and Windows (PowerShell screenshots; user32 input) are compile-checked in CI
+but experimental. The floating bar UI is macOS-only; on Linux/Windows use the CLI / MCP server.

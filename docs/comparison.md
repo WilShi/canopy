@@ -19,7 +19,7 @@ honest gap analysis: where Freefall is ahead, where Canopy is different, and wha
 | Safety niceties | Esc twice stops everything; moving mouse/keyboard interrupts (Drive/Dry-run); password fields never read; per-app notes; Private mode (one app only); confirmations only for irreversible actions | deterministic gate + review confirmations; Esc stops; policies; no password-field detection, no per-app notes, no Private mode |
 | App | menu-bar app with onboarding, Settings, Keychain, model picker, doctor --ping | floating bar (AppKit + WKWebView) + optional dashboard; config is TOML/env/flags; `canopy doctor` |
 | Observability | six clocks JSONL per action; replay; bench | summary step/action/elapsed counters |
-| Platforms | macOS + Windows/Linux preview | macOS only |
+| Platforms | macOS + Windows/Linux preview | macOS (tested) + Linux X11 / Windows backends (0.4.0, compile-checked, experimental) |
 | Distribution | .dmg; 13k stars | source (cargo) + GitHub release tarball |
 
 ## Where Canopy is different (or ahead)
@@ -60,4 +60,11 @@ honest gap analysis: where Freefall is ahead, where Canopy is different, and wha
 7. **Continuous change-gated screen stream** (ScreenCaptureKit) instead of per-round capture.
 8. **Local STT model download** (whisper.cpp / parakeet) — today you run a whisper server
    yourself.
-9. **Windows/Linux preview**; **benchmark suite / per-action clocks**.
+9. **Benchmark suite / per-action clocks**; harden the Linux/Windows backends on real desktops.
+
+## 0.4.0 (this round)
+
+- Linux (X11: xdotool + scrot/grim/ImageMagick) and Windows (PowerShell screenshots + user32 input)
+  platform backends; whole workspace compile-checked for both targets in CI (Windows cross-check on macOS).
+- `canopy setup` / `canopy providers`: presets for dashscope, openai, openrouter, ollama, lmstudio,
+  vllm, custom — local models need no key. Wizard writes config.toml (with .bak backup).

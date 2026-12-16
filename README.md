@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-57%20offline-informational.svg)](#verification)
+[![Tests](https://img.shields.io/badge/tests-60%20offline-informational.svg)](#verification)
 
 **Screenshot → plan → act → screenshot**, in a loop. Simple commands never touch a model. Risky actions go through a deterministic gate. Everything streams, so the first click fires while the model is still writing the second command.
 
@@ -19,7 +19,7 @@
 
 ## Contents
 
-- [What it is](#what-it-is) · [Why another one?](#why-another-one) · [Screenshots](#screenshots) · [The window](#the-window-canopy-ui) · [Voice input](#voice-input) ·
+- [What it is](#what-it-is) · [Why another one?](#why-another-one) · [Screenshots](#screenshots) · [The window](#the-window-canopy-ui) · [Voice input](#voice-input) · [Platforms & local models](#platforms--local-models) ·
   [Quick start](#quick-start) · [Commands](#commands) · [The command language](#the-command-language) ·
   [How it works](#how-it-works) · [Safety](#safety) · [MCP](#mcp-let-another-agent-drive-canopy) ·
   [Verification](#verification) · [Limitations](#limitations) · [Roadmap](#roadmap) ·
@@ -30,6 +30,8 @@
 > **New in 0.2.1** — the model now knows Canopy's own settings, commands and shortcuts (ask it how to change the model), and the bar fixes the UX issues from a live trial: focus returns to the input after a task, the first click after switching apps is no longer swallowed, the watch pane refreshes its screenshot, and missing API keys show a hint.
 >
 > **New in 0.2.2** — latency knobs you can tune: `model.thinking` (default `low`), `screenshot_width` (default 1024), `model.max_tokens` 512, self-knowledge only when relevant, tighter output guidance, more fast-path shortcuts — full [configuration reference](docs/configuration.md).
+>
+> **New in 0.4.0** — Linux (X11) and Windows platform backends (experimental, compile-checked), `canopy setup` / `canopy providers` presets for OpenAI, DashScope, OpenRouter, Ollama, LM Studio, vLLM; docs for local models.
 >
 > **New in 0.3.0** — **voice input**: the 🎤 button in the bar (or ⌥⇧Space) records a clip and a speech-to-text model you configure (Whisper-compatible /audio/transcriptions, or Qwen3-ASR-Flash via `input_audio`) fills the goal box. See [Voice input](#voice-input) and [comparison with Freefall](docs/comparison.md).
 
@@ -257,6 +259,37 @@ canopy --thinking off --screenshot-width 720 run "…"    # fastest
 canopy --thinking high --screenshot-width 1440 run "…"  # most accurate
 ```
 
+## Platforms & local models
+
+| OS | backend | status |
+|---|---|---|
+| **macOS 14+** | screencapture + enigo (CGEvent) + JXA + `say` | the reference backend — tested end to end |
+| **Linux (X11)** | `xdotool` input; `scrot` / ImageMagick `import` / `gnome-screenshot` / `grim` capture; `xdg-open`; `spd-say` | compile-checked; experimental — no desktop CI yet |
+| **Windows 10+** | PowerShell + System.Drawing screenshots; user32 `SetCursorPos` / `mouse_event` / `keybd_event`; clipboard + SendKeys typing | compile-checked; experimental — no desktop CI yet |
+
+Linux: `sudo apt install xdotool scrot imagemagick` (Wayland: `grim` or `gnome-screenshot`).
+Windows needs only the built-in PowerShell. The floating bar is macOS-only (AppKit); on Linux/Windows
+use the CLI and the MCP server.
+
+### Local models & provider presets
+
+This is all OpenAI-compatible, so a local server is just another `base_url`:
+
+```bash
+canopy providers                              # list the presets
+canopy setup --provider ollama --model qwen3-vl:8b --yes
+canopy setup --provider lmstudio --yes         # http://localhost:1234/v1
+canopy setup --provider vllm --model my-model --yes
+canopy setup --provider dashscope              # qwen4-max
+canopy setup --provider openrouter --model openrouter/auto
+```
+
+Presets: `dashscope`, `openai`, `openrouter`, `ollama` (localhost:11434), `lmstudio` (localhost:1234),
+`vllm` (localhost:8000), `custom`. `canopy setup` asks for model/base_url/key interactively unless you
+pass flags (or `--yes`); it backs up an existing config.toml to `.bak`. Local presets need no API key.
+For a fully local voice loop point `voice.base_url` at a local whisper.cpp server — see
+[docs/configuration.md](docs/configuration.md#speech-to-text-providers).
+
 ## The command language
 
 Plans are plain text, **one command per line**. The parser strips code fences and list markers,
@@ -378,7 +411,7 @@ All claims in this README were exercised on 2026-12-16; the full report is
 
 | Check | Result |
 |---|---|
-| `cargo test --workspace` — 39 core + 4 SSE-loop + 6 MCP + 3 key-combo + 5 UI-state | **57 / 57 pass** |
+| `cargo test --workspace` — 40 core + 4 SSE-loop + 6 MCP + 5 platform + 5 UI-state | **60 / 60 pass** |
 | `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` | clean |
 | Real macOS input against the sandbox page — click, double-click, right-click, CJK typing, Enter, scroll, drag | **8 / 8 pass** |
 | `open_url` / `open_app` / `wait` | pass |
@@ -406,7 +439,7 @@ python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
 
 ## Limitations
 
-- **macOS only.** The platform layer is macOS; the core engine, CLI parsing and MCP server build anywhere.
+- **Platforms:** macOS is the tested reference; Linux (X11) and Windows backends were added in 0.4.0 but are compile-checked only, not yet exercised on a live desktop. The floating bar is macOS-only.
 - **No continuous video, no realtime audio.** Public model APIs don't offer that channel; a screenshot per round is the honest ceiling.
 - **The interface is a small floating bar** (AppKit panel + WKWebView) plus an optional localhost dashboard — not a full macOS app. No click annotations/overlay outside the bar yet.
 - **Voice input** (0.3.0): 🎤 in the bar or ⌥⇧Space records one clip, a configurable ASR model transcribes it and fills the goal box; `canopy talk` is the terminal loop. Needs `ffmpeg` + microphone permission. Streaming partial transcripts and local-model download are not implemented yet (run a whisper.cpp server and point `voice.base_url` at it).
@@ -433,7 +466,7 @@ See [docs/comparison.md](docs/comparison.md) for the Freefall gap analysis behin
 ```bash
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
-cargo test --workspace          # 57 tests, no network, no screen
+cargo test --workspace          # 60 tests, no network, no screen
 python3 scripts/sandbox/e2e.py  # real macOS input E2E (Chrome required)
 bash scripts/build_bar.sh        # build the native floating bar (needs clang)
 ```

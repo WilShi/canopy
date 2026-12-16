@@ -111,6 +111,26 @@ enum Cmd {
     },
     /// Run an offline, scripted simulation (no network, no screen access).
     Demo,
+    /// Guided setup: choose a provider preset and write config.toml.
+    Setup {
+        /// Provider preset id: dashscope, openai, openrouter, ollama, lmstudio, vllm, custom.
+        #[arg(long)]
+        provider: Option<String>,
+        /// Model id (overrides the preset default).
+        #[arg(long)]
+        model: Option<String>,
+        /// Base URL (overrides the preset default).
+        #[arg(long)]
+        base_url: Option<String>,
+        /// API key to store in config.toml (prefer an env var instead).
+        #[arg(long)]
+        api_key: Option<String>,
+        /// Non-interactive: accept preset defaults.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// List the provider presets used by canopy setup.
+    Providers,
 }
 
 fn main() {
@@ -164,12 +184,143 @@ fn main() {
         Cmd::Doctor => cmd_doctor(&cfg),
         Cmd::Config { init } => cmd_config(&cfg, *init),
         Cmd::Demo => cmd_demo(&cfg),
+        Cmd::Setup {
+            provider,
+            model,
+            base_url,
+            api_key,
+            yes,
+        } => cmd_setup(
+            provider.as_deref(),
+            model.as_deref(),
+            base_url.as_deref(),
+            api_key.as_deref(),
+            *yes,
+        ),
+        Cmd::Providers => cmd_providers(),
     };
 
     if let Err(e) = result {
         eprintln!("canopy: {e:#}");
         std::process::exit(1);
     }
+}
+
+fn cmd_providers() -> Result<()> {
+    println!("Provider presets for canopy setup (use: canopy setup --provider <id>):\n");
+    for p in canopy_core::providers::PRESETS {
+        println!("  {:<10} {:<30} {}", p.id, p.label, p.base_url);
+        println!(
+            "             model: {:<24} {}",
+            p.model,
+            if p.local {
+                "local — no API key"
+            } else {
+                p.key_env
+            }
+        );
+        println!("             {}", p.note);
+    }
+    println!("\nLocal models need no key: start Ollama / LM Studio / vLLM, then run e.g.");
+    println!("  canopy setup --provider ollama --model qwen3-vl:8b");
+    Ok(())
+}
+
+fn cmd_setup(
+    provider: Option<&str>,
+    model: Option<&str>,
+    base_url: Option<&str>,
+    api_key: Option<&str>,
+    yes: bool,
+) -> Result<()> {
+    use std::io::{BufRead, Write};
+    let presets = canopy_core::providers::PRESETS;
+    let chosen: canopy_core::providers::ProviderPreset = if let Some(id) = provider {
+        *canopy_core::providers::find(id)
+            .ok_or_else(|| anyhow::anyhow!("unknown provider {id:?}; run: canopy providers"))?
+    } else if yes {
+        *canopy_core::providers::find("custom").unwrap()
+    } else {
+        println!("Choose a provider (number, default 1):");
+        for (i, p) in presets.iter().enumerate() {
+            println!(
+                "  {:>2}) {:<10} {:<30} {}",
+                i + 1,
+                p.id,
+                p.label,
+                if p.local {
+                    "local".to_string()
+                } else {
+                    p.key_env.to_string()
+                }
+            );
+        }
+        print!("> ");
+        let _ = std::io::stdout().flush();
+        let mut line = String::new();
+        std::io::stdin().lock().read_line(&mut line)?;
+        let idx = line.trim().parse::<usize>().unwrap_or(1);
+        presets[(idx.clamp(1, presets.len())) - 1]
+    };
+
+    let mut chosen_model = model.unwrap_or(chosen.model).to_string();
+    let mut chosen_url = base_url.unwrap_or(chosen.base_url).to_string();
+
+    let ask = |label: &str, default: &str| -> Result<String> {
+        print!("{label} [{default}]: ");
+        let _ = std::io::stdout().flush();
+        let mut line = String::new();
+        std::io::stdin().lock().read_line(&mut line)?;
+        let t = line.trim();
+        Ok(if t.is_empty() {
+            default.to_string()
+        } else {
+            t.to_string()
+        })
+    };
+    if !yes {
+        chosen_model = ask("model", &chosen_model)?;
+        chosen_url = ask("base_url", &chosen_url)?;
+    }
+    let mut newcfg = Config::load();
+    newcfg.model.model = chosen_model.clone();
+    newcfg.model.base_url = chosen_url.clone();
+    let mut key_note = String::new();
+    if let Some(k) = api_key {
+        newcfg.model.api_key = k.to_string();
+        key_note = "api_key written to config.toml".into();
+    } else if !chosen.key_env.is_empty() {
+        if std::env::var(chosen.key_env).is_ok() {
+            key_note = format!(
+                "{} is set in the environment — not stored in the file",
+                chosen.key_env
+            );
+        } else if !yes {
+            let k = ask(
+                &format!("{} (leave empty to set later)", chosen.key_env),
+                "",
+            )?;
+            if !k.is_empty() {
+                newcfg.model.api_key = k;
+                key_note = "api_key written to config.toml".into();
+            }
+        }
+    }
+
+    let path = Config::config_path();
+    if path.exists() {
+        let bak = path.with_extension("toml.bak");
+        let _ = std::fs::copy(&path, &bak);
+        println!("backup: {}", bak.display());
+    }
+    newcfg.save_to(&path)?;
+    println!("wrote {}", path.display());
+    println!("model: {} via {}", chosen_model, chosen_url);
+    if !key_note.is_empty() {
+        println!("{key_note}");
+    }
+    println!("\nNext: canopy doctor · canopy ui");
+    Ok(())
 }
 
 // ------------------------------------------------------------------ helpers --
