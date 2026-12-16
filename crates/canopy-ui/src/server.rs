@@ -36,7 +36,10 @@ pub fn serve(
         .unwrap_or(port);
     on_ready(actual);
     for request in server.incoming_requests() {
-        handle(&state, request);
+        // One thread per request: a blocking /api/voice (8 s of recording) must
+        // not freeze the /api/state polling the bar does every 400 ms.
+        let state = state.clone();
+        std::thread::spawn(move || handle(&state, request));
     }
     Ok(())
 }
@@ -66,6 +69,14 @@ fn handle(state: &Arc<UiState>, mut request: Request) {
                 state.stop();
                 json_body(json!({ "ok": true }))
             }
+            "/api/voice" => match state.voice_once() {
+                Ok(text) => json_body(json!({
+                    "ok": true,
+                    "text": text,
+                    "auto_send": state.cfg.voice.auto_send,
+                })),
+                Err(e) => json_body(json!({ "ok": false, "error": e })),
+            },
             "/api/observe" => match state.observe_now() {
                 Ok(()) => json_body(json!({ "ok": true })),
                 Err(e) => json_body(json!({ "ok": false, "error": e.to_string() })),

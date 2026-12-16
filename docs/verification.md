@@ -382,3 +382,33 @@ Canopy bug — a test-setup mistake — but recorded here for honesty.
 
 GitHub Actions [run 49782704260](https://github.com/WilShi/canopy/actions/runs/49782704260):
 `test (ubuntu-latest)` and `test (macos-latest)` both **success** (fmt, clippy, 56 tests).
+
+
+---
+
+## 13. Voice input + Freefall gap analysis (0.3.0)
+
+Compared against the biggest open-source Skydive alternative, Freefall
+(github.com/walidboulanouar/freefall, ~13k stars) — full analysis in
+[docs/comparison.md](comparison.md). Main gap it exposed: voice input. Added:
+
+- a 🎤 button in the bar and a ⌥⇧Space global hotkey → POST /api/voice → ffmpeg record
+  (voice.seconds) → ASR → transcript fills the goal input (voice.auto_send runs it directly)
+- two speech-to-text API shapes, configured by the [voice] block:
+  - transcribe: OpenAI-compatible /audio/transcriptions (whisper-1, Groq, whisper.cpp …)
+  - chat: audio-capable chat model via input_audio (Qwen3-ASR-Flash on DashScope:
+    model qwen3-asr-flash; optional asr_options.language)
+  - voice.api / language / seconds / auto_send / record_command + CANOPY_VOICE_* env vars
+- /api/voice runs on its own worker thread — /api/state answered in 0.02 s during your
+
+| Check | Result |
+|---|---|
+| voice chat path: say-generated wav → qwen3-asr-flash (DashScope) → "Hello, canopy. Please open." | pass |
+| voice transcribe path: fake local /v1/audio/transcriptions → 200; multipart had model + language + audio/wav | pass |
+| bar 🎤 button (Playwright on /bar) → goal field receives the transcript | pass |
+| state polling during /api/voice | 0.02 s (not blocked) |
+| voice config loaded via --config PATH | pass after fixing a dead --config flag |
+| cargo test --workspace after voice | 57 pass |
+
+Not exercised: real microphone capture through ffmpeg avfoundation (same pipeline as canopy talk;
+the recording step itself was replaced by voice.record_command for the tests).

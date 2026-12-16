@@ -36,6 +36,7 @@ window chrome. It sits at the bottom centre of the screen, stays out of your way
 | Action | How |
 |---|---|
 | Show / hide the bar | **⌃⌥Space**, or the 🌿 menu-bar item → *Show Canopy* |
+| Voice input | the **🎤** button in the bar, or **⌥⇧Space** — records one clip, transcribes it with your `voice` ASR model, fills the goal box |
 | Run a goal | type, then **↵** (the green button) |
 | Stop a running task | **■**, or `Esc` |
 | Answer a confirmation | **Approve** / **Deny**, `⌘↵` / `Esc` |
@@ -48,6 +49,15 @@ upward as its content grows (the page posts its height), does not steal focus wh
 it, can be dragged by its background, and stays visible when other apps are active
 (`hidesOnDeactivate = NO` — otherwise a panel disappears the moment you switch apps).
 A 🌿 `NSStatusItem` sits in the menu bar and a Carbon global hotkey handles `⌃⌥Space`.
+
+### Voice input
+
+The 🎤 button (and ⌥⇧Space) calls `/api/voice`: the server records one clip with `ffmpeg` and
+transcribes it through the configured ASR model — either an OpenAI-compatible
+`/audio/transcriptions` endpoint (`voice.api = "transcribe"`) or an audio-capable chat model
+with `input_audio` (`voice.api = "chat"`, e.g. Qwen3-ASR-Flash). The transcript lands in the goal
+box; `voice.auto_send = true` runs it directly. Recording runs on its own thread so `/api/state`
+polling keeps working. See `docs/configuration.md` → Speech-to-text providers.
 
 ### Asking Canopy about itself
 

@@ -115,6 +115,10 @@ enum Cmd {
 
 fn main() {
     let cli = Cli::parse();
+    if let Some(p) = &cli.config {
+        // Config::load() resolves CANOPY_CONFIG; make --config actually mean something.
+        std::env::set_var("CANOPY_CONFIG", p);
+    }
     let mut cfg = Config::load();
     if let Some(m) = &cli.model {
         cfg.model.model = m.clone();
@@ -355,66 +359,14 @@ fn cmd_talk(cfg: &Config, seconds: u32, once: bool) -> Result<()> {
         ));
     }
     let platform = platform_for(cfg);
-    let transcribe_client = Client::new(
-        if cfg.voice.base_url.is_empty() {
-            &cfg.model.base_url
-        } else {
-            &cfg.voice.base_url
-        },
-        if cfg.voice.api_key.is_empty() {
-            &cfg.model.api_key
-        } else {
-            &cfg.voice.api_key
-        },
-        if cfg.voice.model.is_empty() {
-            "whisper-1"
-        } else {
-            &cfg.voice.model
-        },
-    )
-    .with_timeout(120);
-
-    let tmp = std::env::temp_dir().join("canopy-talk.wav");
     println!(
         "Canopy voice — every turn records {seconds}s from the default microphone. Ctrl-C to quit."
     );
 
     loop {
         println!("\n🎙  listening for {seconds}s…");
-        let rec = if cfg.voice.record_command.is_empty() {
-            std::process::Command::new("ffmpeg")
-                .args([
-                    "-y",
-                    "-loglevel",
-                    "error",
-                    "-f",
-                    "avfoundation",
-                    "-i",
-                    ":0",
-                    "-t",
-                    &seconds.to_string(),
-                    "-ar",
-                    "16000",
-                    "-ac",
-                    "1",
-                ])
-                .arg(&tmp)
-                .status()
-        } else {
-            let cmd = cfg
-                .voice
-                .record_command
-                .replace("%s", &tmp.to_string_lossy());
-            std::process::Command::new("sh").arg("-c").arg(cmd).status()
-        }
-        .context("starting the recorder")?;
-        if !rec.success() {
-            return Err(anyhow!(
-                "recorder exited {rec}. Check microphone permission for your terminal."
-            ));
-        }
-        let audio = std::fs::read(&tmp)?;
-        let text = transcribe_client.transcribe(&audio, "speech.wav")?;
+        let audio = canopy_core::voice::record_clip(cfg, seconds)?;
+        let text = canopy_core::voice::transcribe_audio(cfg, &audio)?;
         let text = text.trim().to_string();
         if text.is_empty() {
             println!("  (heard nothing)");

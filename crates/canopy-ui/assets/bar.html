@@ -70,6 +70,7 @@
       <div class="leaf">🌿</div>
       <input id="goal" placeholder="Ask Canopy to do something…" autocomplete="off" spellcheck="false">
       <div class="status" id="status"><span class="dot"></span><span id="statusText">Ready</span></div>
+      <button type="button" class="iconbtn" id="micBtn" title="Voice input (⌥⇧Space)">🎤</button>
       <button type="button" class="iconbtn hidden" id="watchBtn" title="Show details">▾</button>
       <button type="button" class="stopbtn hidden" id="stopBtn" title="Stop">■</button>
       <button type="submit" class="runbtn" id="runBtn" title="Run (Enter)">↵</button>
@@ -98,6 +99,8 @@
 
 var S = null;
 var showPanel = false;
+var voiceBusy = false;
+var voiceError = '';
 var lastShotRev = -1;
 var prevStatus = '';
 var lastRenderKey = '';
@@ -177,6 +180,7 @@ function render() {
   $('goal').disabled = busy;
   $('watchBtn').classList.toggle('hidden', !(t && t.events && t.events.length));
   $('watchBtn').textContent = showPanel ? '▴' : '▾';
+  $('micBtn').disabled = busy || voiceBusy;
 
   var c = S.confirm;
   $('confirm').classList.toggle('hidden', !c);
@@ -188,7 +192,17 @@ function render() {
   $('card').className = 'card' + (c ? ' waiting' : (st === 'done' ? ' done' : ''));
 
   var sub = $('sub');
-  if (st === 'idle' && S.api_key_set === false) {
+  if (voiceBusy) {
+    sub.classList.remove('hidden');
+    sub.className = 'sub';
+    $('subStep').textContent = '🎙 MIC';
+    $('subText').textContent = 'Listening… ' + ((S.voice && S.voice.seconds) || 8) + 's — speak now';
+  } else if (voiceError) {
+    sub.classList.remove('hidden');
+    sub.className = 'sub err';
+    $('subStep').textContent = 'MIC ERR';
+    $('subText').textContent = voiceError;
+  } else if (st === 'idle' && S.api_key_set === false) {
     sub.classList.remove('hidden');
     sub.className = 'sub err';
     $('subStep').textContent = 'NO KEY';
@@ -270,7 +284,32 @@ function hide() {
   }
 }
 
+async function startVoice() {
+  if (voiceBusy) return;
+  if (S && (S.status === 'running' || S.status === 'waiting_confirmation')) return;
+  voiceBusy = true;
+  voiceError = '';
+  render();
+  var j = null;
+  try {
+    var r = await fetch('/api/voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    j = await r.json();
+  } catch (e) { j = { ok: false, error: String(e) }; }
+  voiceBusy = false;
+  if (j && j.ok && j.text) {
+    $('goal').value = j.text;
+    $('goal').focus();
+    render();
+    if (j.auto_send) { startRun(); return; }
+  } else {
+    voiceError = (j && j.error) || 'voice input failed';
+  }
+  render();
+}
+window.canopyVoice = startVoice;
+
 document.addEventListener('DOMContentLoaded', function () {
+  $('micBtn').addEventListener('click', startVoice);
   $('form').addEventListener('submit', function (ev) { ev.preventDefault(); startRun(); });
   $('stopBtn').addEventListener('click', stopTask);
   $('approveBtn').addEventListener('click', function () { answer(true); });

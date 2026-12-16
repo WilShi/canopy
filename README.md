@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-56%20offline-informational.svg)](#verification)
+[![Tests](https://img.shields.io/badge/tests-57%20offline-informational.svg)](#verification)
 
 **Screenshot → plan → act → screenshot**, in a loop. Simple commands never touch a model. Risky actions go through a deterministic gate. Everything streams, so the first click fires while the model is still writing the second command.
 
@@ -19,7 +19,7 @@
 
 ## Contents
 
-- [What it is](#what-it-is) · [Why another one?](#why-another-one) · [Screenshots](#screenshots) · [The window](#the-window-canopy-ui) ·
+- [What it is](#what-it-is) · [Why another one?](#why-another-one) · [Screenshots](#screenshots) · [The window](#the-window-canopy-ui) · [Voice input](#voice-input) ·
   [Quick start](#quick-start) · [Commands](#commands) · [The command language](#the-command-language) ·
   [How it works](#how-it-works) · [Safety](#safety) · [MCP](#mcp-let-another-agent-drive-canopy) ·
   [Verification](#verification) · [Limitations](#limitations) · [Roadmap](#roadmap) ·
@@ -30,6 +30,8 @@
 > **New in 0.2.1** — the model now knows Canopy's own settings, commands and shortcuts (ask it how to change the model), and the bar fixes the UX issues from a live trial: focus returns to the input after a task, the first click after switching apps is no longer swallowed, the watch pane refreshes its screenshot, and missing API keys show a hint.
 >
 > **New in 0.2.2** — latency knobs you can tune: `model.thinking` (default `low`), `screenshot_width` (default 1024), `model.max_tokens` 512, self-knowledge only when relevant, tighter output guidance, more fast-path shortcuts — full [configuration reference](docs/configuration.md).
+>
+> **New in 0.3.0** — **voice input**: the 🎤 button in the bar (or ⌥⇧Space) records a clip and a speech-to-text model you configure (Whisper-compatible /audio/transcriptions, or Qwen3-ASR-Flash via `input_audio`) fills the goal box. See [Voice input](#voice-input) and [comparison with Freefall](docs/comparison.md).
 
 ## What it is
 
@@ -65,6 +67,7 @@ Canopy is that architecture in Rust. It is not a Skydive clone in speed; it is a
 | License | MIT | MIT / Apache-2.0 | closed |
 
 Read the notes behind this: [docs/design-notes.md](docs/design-notes.md).
+A detailed gap analysis against Freefall (the biggest open-source alternative): [docs/comparison.md](docs/comparison.md).
 
 ## Screenshots
 
@@ -126,6 +129,45 @@ canopy ui
   ├─ tiny_http on 127.0.0.1:random ── /bar, / (dashboard), /api/*
   └─ canopy-bar http://127.0.0.1:PORT/bar  ── 560pt NSPanel + WKWebView, ⌃⌥Space hotkey
 ```
+
+## Voice input
+
+`canopy ui` has a **🎤 button** in the bar (and a global **⌥⇧Space** shortcut): it records one clip,
+transcribes it with the speech-to-text model you configure, puts the text into the goal box, and —
+if you set `voice.auto_send = true` — runs it straight away. `canopy talk` is the same pipeline as a
+terminal loop.
+
+Speech-to-text is configured separately from the planner model:
+
+```toml
+[voice]
+api = "transcribe"        # transcribe = OpenAI-compatible /audio/transcriptions
+model = "whisper-1"       # whisper-1 · Groq whisper-large-v3 · a local whisper.cpp server
+base_url = "https://api.openai.com/v1"
+api_key = ""              # falls back to the planner key when empty
+language = "zh"           # optional ISO 639-1 hint; empty = auto-detect
+seconds = 8               # clip length
+auto_send = false         # true = run the transcript immediately
+record_command = ""       # custom recorder, %s = output path. Empty = ffmpeg avfoundation
+```
+
+For DashScope's **Qwen3-ASR-Flash** (no separate Whisper endpoint needed):
+
+```toml
+[voice]
+api = "chat"
+model = "qwen3-asr-flash"
+base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+api_key = "sk-..."        # or CANOPY_VOICE_API_KEY
+```
+
+`transcribe` posts a multipart form to `/audio/transcriptions` (OpenAI, Groq, whisper.cpp …);
+`chat` sends the clip as an `input_audio` part to `/chat/completions` (Qwen3-ASR-Flash, qwen omni).
+Microphone permission belongs to the app that runs `canopy ui` (your terminal). Env:
+`CANOPY_VOICE_API`, `CANOPY_VOICE_MODEL`, `CANOPY_VOICE_BASE_URL`, `CANOPY_VOICE_API_KEY`,
+`CANOPY_VOICE_LANGUAGE`, `CANOPY_VOICE_SECONDS`, `CANOPY_VOICE_AUTO_SEND`.
+
+All fields and recipes: [docs/configuration.md](docs/configuration.md#voice).
 
 ## Quick start
 ## Quick start
@@ -336,7 +378,7 @@ All claims in this README were exercised on 2026-12-16; the full report is
 
 | Check | Result |
 |---|---|
-| `cargo test --workspace` — 38 core + 4 SSE-loop + 6 MCP + 3 key-combo + 5 UI-state | **56 / 56 pass** |
+| `cargo test --workspace` — 39 core + 4 SSE-loop + 6 MCP + 3 key-combo + 5 UI-state | **57 / 57 pass** |
 | `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` | clean |
 | Real macOS input against the sandbox page — click, double-click, right-click, CJK typing, Enter, scroll, drag | **8 / 8 pass** |
 | `open_url` / `open_app` / `wait` | pass |
@@ -367,26 +409,31 @@ python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
 - **macOS only.** The platform layer is macOS; the core engine, CLI parsing and MCP server build anywhere.
 - **No continuous video, no realtime audio.** Public model APIs don't offer that channel; a screenshot per round is the honest ceiling.
 - **The interface is a small floating bar** (AppKit panel + WKWebView) plus an optional localhost dashboard — not a full macOS app. No click annotations/overlay outside the bar yet.
-- **Voice is cloud Whisper**, not local; requires ffmpeg and microphone permission. `canopy talk` is experimental and was not verified in this round.
+- **Voice input** (0.3.0): 🎤 in the bar or ⌥⇧Space records one clip, a configurable ASR model transcribes it and fills the goal box; `canopy talk` is the terminal loop. Needs `ffmpeg` + microphone permission. Streaming partial transcripts and local-model download are not implemented yet (run a whisper.cpp server and point `voice.base_url` at it).
 - **Accessibility summary is shallow** (window title) and off by default (`--ax`).
 - No global hotkey yet: cancellation is checked between steps.
 - **Model choice matters** — see the qwen3-vl-plus note above.
 
 ## Roadmap
 
+- [x] voice input in the bar with configurable ASR (whisper-compatible / Qwen3-ASR-Flash)
+- [ ] streaming partial transcripts, local STT model download
 - [ ] global hotkey stop / pause on mouse move
 - [ ] optional accessibility tree excerpts (candidate elements) in the prompt
 - [ ] small decider model for quick yes/no questions (the Freefall / localdive trick)
-- [ ] local Whisper or SenseVoice for voice
-- [ ] a tiny screen overlay for dry run
+- [ ] a tiny screen overlay / guide companion
+- [ ] private mode, per-app notes, password-field exclusion
+- [ ] continuous change-gated screen stream
 - [ ] Linux X11 platform (the trait is waiting)
+
+See [docs/comparison.md](docs/comparison.md) for the Freefall gap analysis behind this list.
 
 ## Development
 
 ```bash
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
-cargo test --workspace          # 56 tests, no network, no screen
+cargo test --workspace          # 57 tests, no network, no screen
 python3 scripts/sandbox/e2e.py  # real macOS input E2E (Chrome required)
 bash scripts/build_bar.sh        # build the native floating bar (needs clang)
 ```

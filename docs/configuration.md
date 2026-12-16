@@ -123,3 +123,66 @@ canopy --no-fast-path …                    # per `run` flag
 # tell the model about Canopy itself even when the goal doesn't mention it
 #   self_knowledge = "always"
 ```
+
+
+## Speech-to-text providers (voice input)
+
+`canopy ui`'s 🎤 button (and the ⌥⇧Space global shortcut) records one clip with `ffmpeg`
+(avfoundation) and transcribes it with the `[voice]` model. `canopy talk` does the same in a
+terminal loop. Two API shapes are supported:
+
+### A. `api = "transcribe"` — OpenAI-compatible `/audio/transcriptions`
+
+```toml
+[voice]
+api = "transcribe"
+model = "whisper-1"
+base_url = "https://api.openai.com/v1"
+api_key = "sk-..."
+language = "zh"
+```
+
+Other endpoints that speak the same protocol:
+
+| provider | base_url | model |
+|---|---|---|
+| OpenAI | `https://api.openai.com/v1` | `whisper-1` / `gpt-4o-mini-transcribe` |
+| Groq | `https://api.groq.com/openai/v1` | `whisper-large-v3` |
+| local whisper.cpp server | `http://127.0.0.1:8178/v1` | anything (ignored by whisper.cpp) |
+| any OpenAI-compatible ASR server | its `/v1` | its model id |
+
+### B. `api = "chat"` — audio-capable chat model (`input_audio`)
+
+Qwen3-ASR-Flash on DashScope (there is no `/audio/transcriptions` there — the ASR model is called
+through `/chat/completions` with an `input_audio` content part):
+
+```toml
+[voice]
+api = "chat"
+model = "qwen3-asr-flash"
+base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+api_key = "sk-..."          # or CANOPY_VOICE_API_KEY
+language = "zh"             # becomes asr_options.language
+```
+
+This was verified end-to-end against DashScope: a `say`-generated wav → transcript
+(`"Hello, canopy. Please open."`).
+
+### Env variables for voice
+
+| variable | sets |
+|---|---|
+| `CANOPY_VOICE_API` | `voice.api` (`transcribe` / `chat`) |
+| `CANOPY_VOICE_MODEL` | `voice.model` |
+| `CANOPY_VOICE_BASE_URL` | `voice.base_url` |
+| `CANOPY_VOICE_API_KEY` | `voice.api_key` (falls back to the planner key) |
+| `CANOPY_VOICE_LANGUAGE` | `voice.language` |
+| `CANOPY_VOICE_SECONDS` | `voice.seconds` |
+| `CANOPY_VOICE_AUTO_SEND` | `voice.auto_send` |
+
+### Microphone permission
+
+The process that runs `canopy ui` (your terminal) needs Microphone access in
+System Settings → Privacy & Security → Microphone. The first `canopy talk` / 🎤 may trigger the
+prompt. If you prefer another recorder, set `voice.record_command` to a shell command with `%s`
+for the output path (e.g. `rec -q -t wav %s trim 0 8`).

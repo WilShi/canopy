@@ -62,6 +62,16 @@ pub struct VoiceSettings {
     pub seconds: u32,
     /// Spoken status messages.
     pub speak: bool,
+    /// Which speech-to-text API to call:
+    /// "transcribe" = OpenAI-compatible POST /audio/transcriptions (whisper-1,
+    ///   Groq whisper, a local whisper.cpp server, ...);
+    /// "chat" = an audio-capable chat model (Qwen3-ASR-Flash, qwen omni) through
+    ///   /chat/completions with an input_audio part.
+    pub api: String,
+    /// Optional ISO-639-1 language hint (zh, en, ...); empty = auto-detect.
+    pub language: String,
+    /// After a voice transcript fills the bar input, run it immediately.
+    pub auto_send: bool,
 }
 
 impl Default for VoiceSettings {
@@ -73,6 +83,9 @@ impl Default for VoiceSettings {
             record_command: String::new(),
             seconds: 8,
             speak: false,
+            api: "transcribe".to_string(),
+            language: String::new(),
+            auto_send: false,
         }
     }
 }
@@ -209,6 +222,29 @@ impl Config {
         if let Some(v) = env("CANOPY_SELF_KNOWLEDGE") {
             self.self_knowledge = v;
         }
+        if let Some(v) = env("CANOPY_VOICE_MODEL") {
+            self.voice.model = v;
+        }
+        if let Some(v) = env("CANOPY_VOICE_BASE_URL") {
+            self.voice.base_url = v;
+        }
+        if let Some(v) = env("CANOPY_VOICE_API_KEY") {
+            self.voice.api_key = v;
+        }
+        if let Some(v) = env("CANOPY_VOICE_API") {
+            self.voice.api = v;
+        }
+        if let Some(v) = env("CANOPY_VOICE_LANGUAGE") {
+            self.voice.language = v;
+        }
+        if let Some(v) = env("CANOPY_VOICE_SECONDS") {
+            if let Ok(n) = v.parse() {
+                self.voice.seconds = n;
+            }
+        }
+        if let Some(v) = env("CANOPY_VOICE_AUTO_SEND") {
+            self.voice.auto_send = matches!(v.as_str(), "1" | "true" | "yes" | "on");
+        }
     }
 
     pub fn save_to(&self, path: &PathBuf) -> anyhow::Result<()> {
@@ -245,6 +281,9 @@ mod tests {
         assert_eq!(c.model.thinking, "low");
         assert_eq!(c.model.detail, "low");
         assert_eq!(c.self_knowledge, "auto");
+        assert_eq!(c.voice.api, "transcribe");
+        assert_eq!(c.voice.seconds, 8);
+        assert!(!c.voice.auto_send);
     }
 
     #[test]

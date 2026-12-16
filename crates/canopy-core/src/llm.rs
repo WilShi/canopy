@@ -83,6 +83,8 @@ pub struct Client {
     pub thinking: String,
     /// Vision detail hint passed to image_url (low | high | auto)
     pub detail: String,
+    /// Optional ISO-639-1 language hint for speech-to-text.
+    pub language: String,
 }
 
 impl Client {
@@ -100,6 +102,7 @@ impl Client {
             temperature: None,
             thinking: "auto".to_string(),
             detail: "low".to_string(),
+            language: String::new(),
         }
     }
 
@@ -121,6 +124,11 @@ impl Client {
 
     pub fn with_detail(mut self, detail: &str) -> Self {
         self.detail = detail.to_string();
+        self
+    }
+
+    pub fn with_language(mut self, language: &str) -> Self {
+        self.language = language.to_string();
         self
     }
 
@@ -248,9 +256,17 @@ impl Client {
             body.extend_from_slice(b"\r\n");
         };
         field("model", &self.model, &mut body);
+        if !self.language.trim().is_empty() {
+            field("language", self.language.trim(), &mut body);
+        }
+        let ctype = if filename.ends_with(".wav") {
+            "audio/wav"
+        } else {
+            "audio/mpeg"
+        };
         body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
         body.extend_from_slice(
-            format!("Content-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\nContent-Type: audio/mpeg\r\n\r\n")
+            format!("Content-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\nContent-Type: {ctype}\r\n\r\n")
                 .as_bytes(),
         );
         body.extend_from_slice(audio);
@@ -272,6 +288,51 @@ impl Client {
             .into_json()
             .context("transcription response was not JSON")?;
         Ok(v["text"].as_str().unwrap_or_default().trim().to_string())
+    }
+    /// Transcribe with an audio-capable chat model: send the clip as an
+    /// `input_audio` content part to /chat/completions (e.g. Qwen3-ASR-Flash on
+    /// DashScope: model "qwen3-asr-flash"; or a qwen omni model).
+    pub fn transcribe_chat(&self, audio: &[u8], language: &str) -> Result<String> {
+        use base64::Engine as _;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(audio);
+        let data = format!("data:audio/wav;base64,{b64}");
+        let mut body = json!({
+            "model": self.model,
+            "messages": [{
+                "role": "user",
+                "content": [{ "type": "input_audio", "input_audio": { "data": data } }]
+            }],
+            "stream": false,
+        });
+        let lang = if language.trim().is_empty() {
+            self.language.trim()
+        } else {
+            language.trim()
+        };
+        if !lang.is_empty() {
+            body["asr_options"] = json!({ "language": lang });
+        }
+        let url = self.endpoint("/chat/completions");
+        let mut req = ureq::post(&url)
+            .timeout(self.timeout)
+            .set("Content-Type", "application/json");
+        if !self.api_key.is_empty() {
+            req = req.set("Authorization", &format!("Bearer {}", self.api_key));
+        }
+        let resp = req
+            .send_json(body)
+            .map_err(|e| anyhow!("{e} (url: {url})"))?;
+        let v: Value = resp
+            .into_json()
+            .context("transcription response was not JSON")?;
+        if let Some(err) = v.get("error") {
+            bail!("provider error: {}", truncate(&err.to_string(), 300));
+        }
+        Ok(v["choices"][0]["message"]["content"]
+            .as_str()
+            .unwrap_or_default()
+            .trim()
+            .to_string())
     }
 }
 

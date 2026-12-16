@@ -365,6 +365,12 @@ impl UiState {
     }
 
     /// The JSON snapshot the browser polls at ~2 Hz.
+    /// Record one clip and transcribe it with the configured ASR model
+    /// (used by the bar's mic button; blocks this thread while recording).
+    pub fn voice_once(&self) -> std::result::Result<String, String> {
+        canopy_core::voice::listen_once(&self.cfg).map_err(|e| format!("{e:#}"))
+    }
+
     pub fn snapshot(&self) -> Value {
         let tasks = self.tasks.lock().unwrap();
         let cur = self.current.lock().unwrap().clone();
@@ -412,6 +418,13 @@ impl UiState {
             "policy": self.cfg.policy,
             "max_steps": self.cfg.max_steps,
             "api_key_set": !self.cfg.model.api_key.is_empty(),
+            "voice": json!({
+                "api": self.cfg.voice.api,
+                "model": self.cfg.voice.model,
+                "seconds": self.cfg.voice.seconds,
+                "language": self.cfg.voice.language,
+                "auto_send": self.cfg.voice.auto_send,
+            }),
             "platform": self.platform.name(),
             "screen": screen_json,
             "confirm": confirm,

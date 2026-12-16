@@ -20,6 +20,7 @@ pub mod llm;
 pub mod planner;
 pub mod platform;
 pub mod policy;
+pub mod voice;
 
 pub use command::Command;
 pub use config::Config;

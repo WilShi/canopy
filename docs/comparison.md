@@ -1,0 +1,63 @@
+# Canopy vs Freefall (and the rest of the open-source Skydive wave)
+
+Checked on 2026-12-16. [Freefall](https://github.com/walidboulanouar/freefall) is the biggest of
+the open-source Skydive alternatives (~13k stars, Python brain + Swift app, MIT). This page is an
+honest gap analysis: where Freefall is ahead, where Canopy is different, and what we did about it.
+
+## Where Freefall is ahead
+
+| Area | Freefall | Canopy (v0.3.0) |
+|---|---|---|
+| Voice input | Hold ⌃Space from any app; live mic with partial transcripts; local STT models (parakeet / canary / whisper, auto-downloaded); STT providers OpenAI / DeepSeek / Gemini / local | 🎤 button in the bar + ⌥⇧Space: record one clip → configurable ASR → fills the goal box (optionally auto-runs); CLI `canopy talk`. No streaming partials, no one-click local model download |
+| Screen | ScreenCaptureKit continuous, change-gated stream; multi-display; exclude an app | one 1024-wide screenshot per round; single display |
+| Decision model | separate cheap model for yes/no (is this for me? done? risky?) | none — every step is a planner round |
+| Modes | Dry-run / Background / Drive / Guide (explains + points, never acts) | review / auto / dry_run policies; always real mouse & keyboard (Drive-like) |
+| Accessibility | target app's elements numbered `#N`; act by number; re-check before acting | `--ax` adds only `App — window title` (off by default) |
+| Companion overlay | cursor companion, pending-action pill + countdown, guide arrows, highlights | none (the floating bar is the only chrome) |
+| Pointer lane | optional pointer model (Dexter) to resolve "click the Apply button" | none |
+| Provider breadth | 15+ providers incl. OpenAI Responses, Anthropic, Gemini, Gemini Live, OpenAI Realtime, OpenRouter, DeepSeek, Ollama, LM Studio, vLLM, ChatGPT plan via Codex CLI | any OpenAI-compatible chat endpoint (covers most); one model per run; ASR separately configurable (whisper-compatible or Qwen3-ASR chat) |
+| Safety niceties | Esc twice stops everything; moving mouse/keyboard interrupts (Drive/Dry-run); password fields never read; per-app notes; Private mode (one app only); confirmations only for irreversible actions | deterministic gate + review confirmations; Esc stops; policies; no password-field detection, no per-app notes, no Private mode |
+| App | menu-bar app with onboarding, Settings, Keychain, model picker, doctor --ping | floating bar (AppKit + WKWebView) + optional dashboard; config is TOML/env/flags; `canopy doctor` |
+| Observability | six clocks JSONL per action; replay; bench | summary step/action/elapsed counters |
+| Platforms | macOS + Windows/Linux preview | macOS only |
+| Distribution | .dmg; 13k stars | source (cargo) + GitHub release tarball |
+
+## Where Canopy is different (or ahead)
+
+- **One small Rust binary.** Core engine, CLI, MCP server and UI server are a few MB, no Python
+  venv, no Swift app; the 560 pt bar is a 76 KB Objective-C helper. Freefall needs a Python brain
+  + a Swift app + a model runtime.
+- **OpenAI-compatible by design** — one base_url/model/api_key covers DashScope, OpenRouter,
+  Ollama, LM Studio, vLLM, and any compat server.
+- **Config-first**: every knob is a TOML field + env var + CLI flag (see [configuration.md](configuration.md)).
+  No settings dialog, but everything is scriptable.
+- **Verification-first**: 56 offline tests, a sandbox E2E page and a dated verification report.
+- **Simple, auditable safety gate** — deterministic classifier, no LLM in the safety path.
+- **Fast path** covers English + Chinese phrases (scroll, tabs, copy/paste, open app/url, key
+  combos, refresh, full screen, …) with zero screenshot and zero model call.
+
+## What we added in v0.3.0 after this comparison
+
+- 🎤 **voice input in the bar** + ⌥⇧Space; configurable ASR:
+  - `voice.api = "transcribe"` — OpenAI-compatible `/audio/transcriptions` (whisper-1, Groq
+    whisper-large-v3, a local whisper.cpp server, ...)
+  - `voice.api = "chat"` — audio-capable chat models via `input_audio` (Qwen3-ASR-Flash on
+    DashScope: model `qwen3-asr-flash`; qwen-omni models)
+  - `voice.language`, `voice.seconds`, `voice.auto_send`, `voice.record_command`, and
+    CANOPY_VOICE_* env vars
+- `--config PATH` now actually works (it was a dead flag — bug found while testing voice).
+- `/api/voice` runs in its own thread so the 8 s recording does not freeze `/api/state` polling.
+
+## Still missing (roadmap, in rough priority order)
+
+1. **Accessibility tree excerpts** — numbered elements would cut coordinate guessing and are the
+   biggest accuracy lever.
+2. **Decision model** — cheap yes/no judgments instead of a full planner round.
+3. **Pointer interrupt** — pause/stop when the user moves the mouse or types.
+4. **Companion overlay / guide mode** — show where it is about to act.
+5. **Private mode + per-app notes + password-field exclusion**.
+6. **Onboarding + settings UI** (today: config file, doctor, docs).
+7. **Continuous change-gated screen stream** (ScreenCaptureKit) instead of per-round capture.
+8. **Local STT model download** (whisper.cpp / parakeet) — today you run a whisper server
+   yourself.
+9. **Windows/Linux preview**; **benchmark suite / per-action clocks**.

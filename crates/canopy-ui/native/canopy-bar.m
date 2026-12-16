@@ -34,13 +34,20 @@
 @property (assign) CGFloat bottomY;
 - (void)showBar;
 - (void)toggleBar;
+- (void)startVoice;
 @end
 
 static AppDelegate *gApp = nil;
 static EventHotKeyRef gHotKeyRef = NULL;
+static EventHotKeyRef gHotKeyRef2 = NULL;
 
 static OSStatus hotKeyHandler(EventHandlerCallRef ref, EventRef ev, void *ud) {
-    dispatch_async(dispatch_get_main_queue(), ^{ if (gApp) [gApp toggleBar]; });
+    EventHotKeyID hk = { 0, 0 };
+    GetEventParameter(ev, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(hk), NULL, &hk);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!gApp) return;
+        if (hk.id == 2) [gApp startVoice]; else [gApp toggleBar];
+    });
     return noErr;
 }
 
@@ -64,6 +71,9 @@ static OSStatus hotKeyHandler(EventHandlerCallRef ref, EventRef ev, void *ud) {
         self.statusItem.button.title = @"🌿";
     }
     NSMenu *m = [[NSMenu alloc] init];
+    NSMenuItem *voice = [[NSMenuItem alloc] initWithTitle:@"Voice input  (⌥⇧Space)" action:@selector(startVoice) keyEquivalent:@""];
+    voice.target = self;
+    [m addItem:voice];
     NSMenuItem *show = [[NSMenuItem alloc] initWithTitle:@"Show Canopy  (⌃⌥Space)" action:@selector(showBar) keyEquivalent:@""];
     show.target = self;
     [m addItem:show];
@@ -120,6 +130,14 @@ static OSStatus hotKeyHandler(EventHandlerCallRef ref, EventRef ev, void *ud) {
     InstallEventHandler(GetApplicationEventTarget(), hotKeyHandler, 1, &et, NULL, NULL);
     EventHotKeyID hkid = { 'CNPY', 1 };
     RegisterEventHotKey(kVK_Space, controlKey | optionKey, hkid, GetApplicationEventTarget(), 0, &gHotKeyRef);
+    // ⌥⇧Space — open the bar and start a voice clip (the page's mic button).
+    EventHotKeyID hk2 = { 'CNPY', 2 };
+    RegisterEventHotKey(kVK_Space, optionKey | shiftKey, hk2, GetApplicationEventTarget(), 0, &gHotKeyRef2);
+}
+
+- (void)startVoice {
+    [self showBar];
+    [self.web evaluateJavaScript:@"window.canopyVoice ? window.canopyVoice() : null" completionHandler:nil];
 }
 
 - (void)showBar {
