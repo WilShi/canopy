@@ -302,3 +302,5 @@ smoke-tested on the same machine, same sandbox page.
 
 Not separately exercised: the ▾ watch pane by real mouse click (rendering checked), the ⌘↵
 keyboard-approve shortcut.
+
+GitHub Actions [run 49716562433](https://github.com/WilShi/canopy/actions/runs/49716562433):\n`test (ubuntu-latest)` and `test (macos-latest)` both **success** (fmt, clippy, 49 tests).
