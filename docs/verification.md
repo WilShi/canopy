@@ -379,3 +379,6 @@ One real task was misdirected because the sandbox Chrome window did not stay fro
 observation said `app DeepSeek Harness`): it clicked inside the harness window and typed
 "hello canopy" there. It was re-run after re-activating Chrome (the successful run above). Not a
 Canopy bug — a test-setup mistake — but recorded here for honesty.
+
+GitHub Actions [run 49782704260](https://github.com/WilShi/canopy/actions/runs/49782704260):
+`test (ubuntu-latest)` and `test (macos-latest)` both **success** (fmt, clippy, 56 tests).
