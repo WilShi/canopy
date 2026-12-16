@@ -18,6 +18,7 @@ use tiny_http::{Header, Method, Request, Response, Server};
 const INDEX: &str = include_str!("../assets/index.html");
 const BAR: &str = include_str!("../assets/bar.html");
 const SETTINGS: &str = include_str!("../assets/settings.html");
+const I18N: &str = include_str!("../assets/i18n.js");
 
 type Bodies = (u16, &'static str, Vec<u8>);
 
@@ -54,6 +55,11 @@ fn handle(state: &Arc<UiState>, mut request: Request) {
         match path.as_str() {
             "/" | "/index.html" => (200, "text/html; charset=utf-8", INDEX.as_bytes().to_vec()),
             "/bar" => (200, "text/html; charset=utf-8", BAR.as_bytes().to_vec()),
+            "/i18n.js" => (
+                200,
+                "application/javascript; charset=utf-8",
+                I18N.as_bytes().to_vec(),
+            ),
             "/settings" => (
                 200,
                 "text/html; charset=utf-8",

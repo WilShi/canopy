@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-66%20offline-informational.svg)](#验证)
+[![Tests](https://img.shields.io/badge/tests-69%20offline-informational.svg)](#验证)
 
 **截图 → 规划 → 执行 → 再截图**，一轮一轮来。简单命令完全不经过模型；有风险的动作要过一道确定性闸门。全程流式：模型还在写第二行，第一个点击就已经落下去了。
 
@@ -30,6 +30,8 @@
 > **0.2.1 新增** —— 模型现在知道 Canopy 自己的设置、命令和快捷键（可以问它怎么改模型）；浮条修了实测里发现的交互问题：任务完成后焦点回到输入框、切过 App 后第一次点击不再被吞、watch 面板截图会刷新、没配 API key 会有提示。
 >
 > **0.2.2 新增** —— 一堆可调的延迟/成本开关：`model.thinking`（默认 `low`）、`screenshot_width`（默认 1024）、`model.max_tokens` 512、self-knowledge 只在相关时注入、更紧的输出约束、更多 fast path；完整[配置参考](docs/configuration.md)。
+>
+> **0.8.0 新增** —— **界面语言切换**：设置页新增「界面语言」选择（`自动` / `English` / `中文`，配置项 `ui_language`），浮条、dashboard、设置页全都跟随。**语音回复**：`voice.speak`（默认开）——任务结束后用系统语音念出 summary，真正的语音回复而不只是文字。另修复：旧的叶子/蓝紫 favicon、一个 `macОS` 错字。
 >
 > **0.7.0 新增** —— 速度与打断：截图默认改为 **720 px** 且 JPEG 直出（省掉 PNG 往返）；语音**静音自动停**（`voice.silence_ms`，默认 1200）；**鼠标一动，下一步前暂停**（`pointer_interrupt`，默认开）；`scripts/bench.py` 延迟记分卡。
 >

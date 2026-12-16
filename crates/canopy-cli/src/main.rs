@@ -396,6 +396,9 @@ fn cmd_run(cfg: &Config, goal: &str) -> Result<()> {
 
     let engine = Engine::new(&platform, &client, cfg, &approver, &sink);
     let report = engine.run(goal)?;
+    if cfg.voice.speak && !report.summary.trim().is_empty() {
+        let _ = platform.speak(&report.summary);
+    }
     if report.ok {
         println!("\n✓ {}", report.summary);
         Ok(())
@@ -536,7 +539,12 @@ fn cmd_talk(cfg: &Config, seconds: u32, once: bool) -> Result<()> {
         let sink = |ev: &Event| println!("{}", ev.one_line());
         let engine = Engine::new(&platform, &client, cfg, &approver, &sink);
         match engine.run(&text) {
-            Ok(r) => println!("{} {}", if r.ok { "✓" } else { "✗" }, r.summary),
+            Ok(r) => {
+                println!("{} {}", if r.ok { "✓" } else { "✗" }, r.summary);
+                if cfg.voice.speak && !r.summary.trim().is_empty() {
+                    let _ = platform.speak(&r.summary);
+                }
+            }
             Err(e) => eprintln!("error: {e:#}"),
         }
         if once {

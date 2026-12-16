@@ -216,10 +216,12 @@ impl UiState {
                 "language": cfg.voice.language,
                 "seconds": cfg.voice.seconds,
                 "auto_send": cfg.voice.auto_send,
+                "speak": cfg.voice.speak,
                 "silence_ms": cfg.voice.silence_ms,
                 "record_command": cfg.voice.record_command,
             },
             "policy": cfg.policy,
+            "ui_language": cfg.ui_language,
             "max_steps": cfg.max_steps,
             "history_steps": cfg.history_steps,
             "screenshot_width": cfg.screenshot_width,
@@ -420,30 +422,50 @@ impl UiState {
     }
 
     fn finish_task(&self, id: &str, outcome: anyhow::Result<canopy_core::TaskReport>) {
-        let mut tasks = self.tasks.lock().unwrap();
-        if let Some(t) = tasks.iter_mut().find(|t| t.id == id) {
-            t.ended_ms = Some(now_ms());
-            t.confirm = None;
-            match outcome {
-                Ok(r) => {
-                    t.status = if r.ok {
-                        "done".to_string()
-                    } else if r.summary.contains("cancelled") {
-                        "cancelled".to_string()
-                    } else {
-                        "failed".to_string()
-                    };
-                    t.summary = r.summary;
-                    t.steps = r.steps;
-                    t.executed = r.executed;
-                }
-                Err(e) => {
-                    t.status = "failed".to_string();
-                    t.summary = e.to_string();
+        let mut speech: Option<String> = None;
+        {
+            let mut tasks = self.tasks.lock().unwrap();
+            if let Some(t) = tasks.iter_mut().find(|t| t.id == id) {
+                t.ended_ms = Some(now_ms());
+                t.confirm = None;
+                match outcome {
+                    Ok(r) => {
+                        t.status = if r.ok {
+                            "done".to_string()
+                        } else if r.summary.contains("cancelled") {
+                            "cancelled".to_string()
+                        } else {
+                            "failed".to_string()
+                        };
+                        t.summary = r.summary;
+                        t.steps = r.steps;
+                        t.executed = r.executed;
+                        if t.status != "cancelled" {
+                            speech = Some(t.summary.clone());
+                        }
+                    }
+                    Err(e) => {
+                        t.status = "failed".to_string();
+                        t.summary = e.to_string();
+                        speech = Some(t.summary.clone());
+                    }
                 }
             }
         }
         self.cancel.reset();
+        // Voice reply: speak the task result aloud when voice.speak is on (default).
+        if self.cfg().voice.speak {
+            if let Some(text) = speech.filter(|s| !s.trim().is_empty()) {
+                eprintln!(
+                    "canopy: speaking result: {}",
+                    text.chars().take(120).collect::<String>()
+                );
+                let platform = self.platform.clone();
+                std::thread::spawn(move || {
+                    let _ = platform.speak(&text);
+                });
+            }
+        }
     }
 
     /// Approve or deny the pending confirmation (from the UI modal).
@@ -536,6 +558,7 @@ impl UiState {
             "status": status,
             "model": cfg.model.model,
             "policy": cfg.policy,
+            "ui_language": cfg.ui_language,
             "max_steps": cfg.max_steps,
             "api_key_set": !cfg.model.api_key.is_empty(),
             "voice": json!({
@@ -544,6 +567,7 @@ impl UiState {
                 "seconds": cfg.voice.seconds,
                 "language": cfg.voice.language,
                 "auto_send": cfg.voice.auto_send,
+                "speak": cfg.voice.speak,
             }),
             "platform": self.platform.name(),
             "screen": screen_json,
@@ -696,6 +720,9 @@ pub fn apply_config_patch(c: &mut Config, patch: &Value) -> std::result::Result<
         if let Some(x) = v.get("auto_send").and_then(Value::as_bool) {
             c.voice.auto_send = x;
         }
+        if let Some(x) = v.get("speak").and_then(Value::as_bool) {
+            c.voice.speak = x;
+        }
         if let Some(x) = v.get("silence_ms").and_then(Value::as_u64) {
             c.voice.silence_ms = (x as u32).min(10_000);
         }
@@ -733,6 +760,13 @@ pub fn apply_config_patch(c: &mut Config, patch: &Value) -> std::result::Result<
     }
     if let Some(b) = obj.get("pointer_interrupt").and_then(Value::as_bool) {
         c.pointer_interrupt = b;
+    }
+    if let Some(s) = obj.get("ui_language").and_then(Value::as_str) {
+        let s = s.trim().to_ascii_lowercase();
+        c.ui_language = match s.as_str() {
+            "en" | "zh" | "auto" => s,
+            _ => "auto".to_string(),
+        };
     }
 
     if let Some(a) = obj.get("app_notes").and_then(Value::as_object) {
@@ -835,5 +869,113 @@ mod config_patch_tests {
         assert!(apply_config_patch(&mut c, &json!({"policy": "bogus"})).is_err());
         apply_config_patch(&mut c, &json!({"model": {"clear_api_key": true}})).unwrap();
         assert!(c.model.api_key.is_empty());
+    }
+
+    #[test]
+    fn config_patch_handles_ui_language_and_voice_reply() {
+        let mut c = Config::default();
+        assert_eq!(c.ui_language, "auto");
+        assert!(c.voice.speak);
+        apply_config_patch(
+            &mut c,
+            &json!({"ui_language": " ZH ", "voice": {"speak": false}}),
+        )
+        .unwrap();
+        assert_eq!(c.ui_language, "zh");
+        assert!(!c.voice.speak);
+        apply_config_patch(&mut c, &json!({"ui_language": "klingon"})).unwrap();
+        assert_eq!(c.ui_language, "auto");
+    }
+
+    struct SpeakSpy {
+        spoken: Mutex<Vec<String>>,
+    }
+
+    impl Platform for SpeakSpy {
+        fn observe(&self, _: u32) -> anyhow::Result<Observation> {
+            Ok(Observation::default())
+        }
+        fn execute(&self, _: &canopy_core::Command) -> anyhow::Result<ExecResult> {
+            Ok(ExecResult::ok("ok", 0))
+        }
+        fn speak(&self, text: &str) -> anyhow::Result<()> {
+            self.spoken.lock().unwrap().push(text.to_string());
+            Ok(())
+        }
+        fn name(&self) -> &'static str {
+            "spy"
+        }
+    }
+
+    fn task_with_id(id: &str) -> UiTask {
+        UiTask {
+            id: id.to_string(),
+            goal: "g".to_string(),
+            status: "running".to_string(),
+            summary: String::new(),
+            steps: 0,
+            executed: 0,
+            created_at: String::new(),
+            started_ms: 0,
+            ended_ms: None,
+            events: Vec::new(),
+            confirm: None,
+        }
+    }
+
+    fn wait_for_speech(spy: &SpeakSpy) -> Vec<String> {
+        for _ in 0..200 {
+            let got = spy.spoken.lock().unwrap().clone();
+            if !got.is_empty() {
+                return got;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        spy.spoken.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn finish_task_speaks_the_summary_when_voice_speak_is_on() {
+        let cfg = Config::default();
+        assert!(cfg.voice.speak, "voice reply is the default");
+        let spy = Arc::new(SpeakSpy {
+            spoken: Mutex::new(Vec::new()),
+        });
+        let st = UiState::new(cfg, spy.clone() as Arc<dyn Platform>);
+        st.tasks.lock().unwrap().push(task_with_id("t1"));
+        st.finish_task(
+            "t1",
+            Ok(canopy_core::TaskReport {
+                ok: true,
+                summary: "all done".into(),
+                steps: 1,
+                executed: 1,
+                via: "model".into(),
+            }),
+        );
+        assert_eq!(wait_for_speech(&spy), vec!["all done".to_string()]);
+    }
+
+    #[test]
+    fn finish_task_stays_silent_when_voice_speak_is_off() {
+        let mut cfg = Config::default();
+        cfg.voice.speak = false;
+        let spy = Arc::new(SpeakSpy {
+            spoken: Mutex::new(Vec::new()),
+        });
+        let st = UiState::new(cfg, spy.clone() as Arc<dyn Platform>);
+        st.tasks.lock().unwrap().push(task_with_id("t2"));
+        st.finish_task(
+            "t2",
+            Ok(canopy_core::TaskReport {
+                ok: true,
+                summary: "all done".into(),
+                steps: 1,
+                executed: 1,
+                via: "model".into(),
+            }),
+        );
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        assert!(spy.spoken.lock().unwrap().is_empty());
     }
 }

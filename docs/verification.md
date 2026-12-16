@@ -518,3 +518,27 @@ Fix: `panel.hasShadow = NO`; `#root` has 26/26/22 px padding and the window is 6
 card's own rounded CSS shadow fits inside the window. Verified on the light Settings window:
 window-corner pixels equal the page background (250), no straight step at the window edge, shadow
 follows the border radius.
+
+
+---
+
+## 19. UI language switch + voice replies (0.8.0)
+
+- **Language**: new `ui_language` (`auto` / `en` / `zh`, default auto), `CANOPY_UI_LANGUAGE`.
+  `assets/i18n.js` holds the EN→中文 dictionary + a DOM translator (text nodes, placeholder/title/aria-label)
+  and `canopyT()` for JS-built strings. Settings → Interface language selector saves it.
+  - Playwright: settings in zh (auto with `navigator.language = zh-CN`), switched to **English** via the
+    selector → page became English, state/config = en, config.toml `ui_language = "en"`; switched to zh →
+    "让 Canopy 做点什么…", "就绪/失败", "步骤 1 / 共 12", "查看了 1024×666", "屏幕已变化",
+    "完成于 2 步", "1 个任务" all render.
+  - En dash: dashboard policy "Auto" vs language "Auto" collision fixed by `Auto (system)`.
+  - leaked-string scan in zh: only model ids, goals, command traces remain English.
+- **Voice replies**: `voice.speak` was a dead field (default false) — wired it: default **true**;
+  UI `finish_task` speaks the summary in a background thread (cancelled tasks silent), CLI
+  `run`/`talk` speak too; Settings → Voice toggle added; `voice.speak` exposed in config JSON.
+  Tests: SpeakSpy UnitTests (3) assert speak called with summary / silent when off.
+  E2E: fast-path task "scroll down" → log `canopy: speaking result: fast path: scroll`; `say` path
+  measured ~1.65 s (blocking, runs in background thread).
+- **Audit finds fixed**: settings favicon old indigo #6366f1, dashboard favicon old 🌿 emoji,
+  `macОS` Cyrillic-O typo.
+- 69 tests (44 core + 4 SSE + 6 MCP + 6 platform + 9 UI-state); clippy clean.

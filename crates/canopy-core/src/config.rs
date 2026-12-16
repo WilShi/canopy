@@ -61,7 +61,8 @@ pub struct VoiceSettings {
     pub record_command: String,
     /// Seconds before recording stops by itself.
     pub seconds: u32,
-    /// Spoken status messages.
+    /// Speak the task result aloud (voice reply). On by default; uses the
+    /// system voice (`say` on macOS, spd-say/espeak on Linux, SAPI on Windows).
     pub speak: bool,
     /// Which speech-to-text API to call:
     /// "transcribe" = OpenAI-compatible POST /audio/transcriptions (whisper-1,
@@ -86,7 +87,7 @@ impl Default for VoiceSettings {
             api_key: String::new(),
             record_command: String::new(),
             seconds: 8,
-            speak: false,
+            speak: true,
             api: "transcribe".to_string(),
             language: String::new(),
             auto_send: false,
@@ -158,6 +159,8 @@ pub struct Config {
     pub decider: DeciderSettings,
     /// Pause the task when the user moves the pointer after our actions.
     pub pointer_interrupt: bool,
+    /// Interface language: "auto" (follow the system), "en", or "zh".
+    pub ui_language: String,
 }
 
 impl Default for Config {
@@ -179,6 +182,7 @@ impl Default for Config {
             private_apps: Vec::new(),
             decider: DeciderSettings::default(),
             pointer_interrupt: true,
+            ui_language: "auto".to_string(),
         }
     }
 }
@@ -295,6 +299,9 @@ impl Config {
                 self.voice.silence_ms = n;
             }
         }
+        if let Some(v) = env("CANOPY_VOICE_SPEAK") {
+            self.voice.speak = matches!(v.as_str(), "1" | "true" | "yes" | "on");
+        }
         if let Some(v) = env("CANOPY_AX") {
             self.ax_summary = !matches!(v.as_str(), "0" | "false" | "no" | "off");
         }
@@ -313,6 +320,9 @@ impl Config {
         }
         if let Some(v) = env("CANOPY_POINTER_INTERRUPT") {
             self.pointer_interrupt = !matches!(v.as_str(), "0" | "false" | "no" | "off");
+        }
+        if let Some(v) = env("CANOPY_UI_LANGUAGE") {
+            self.ui_language = v;
         }
     }
 
@@ -363,6 +373,8 @@ mod tests {
         assert!(!c.voice.auto_send);
         assert_eq!(c.voice.silence_ms, 1200);
         assert!(c.pointer_interrupt);
+        assert!(c.voice.speak);
+        assert_eq!(c.ui_language, "auto");
     }
 
     #[test]

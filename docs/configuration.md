@@ -20,6 +20,7 @@ canopy config          # print the effective config (API key redacted)
 | `policy` | `"review"` | `review` = run safe actions, ask before risky ones; `auto` = run everything; `dry_run` = plan only, touch nothing |
 | `max_steps` | `12` | maximum plan/act rounds in one task |
 | `history_steps` | `6` | how many previous rounds stay in the prompt (text only) |
+| `ui_language` | `auto` | interface language: `auto` (follow the system), `en`, `zh` |
 | `screenshot_width` | `720` | width (px) of the screenshot sent to the model; height follows the display aspect ratio. 720×468 on a 1470×956 display. 1024 costs 674 image tokens, 720 only 332 |
 | `model.detail` | `"low"` | vision detail hint passed to `image_url` (low / high / auto) |
 | `pointer_interrupt` | `true` | pause the task before the next step if the pointer moved after our own action (> 14 px) — "the mouse always wins" |
@@ -72,6 +73,7 @@ hard, ambiguous tasks.
 | `api_key` | `""` | transcription key (falls back to the model key) |
 | `record_command` | `""` | shell command to record a clip; `%s` is replaced by the output path. Empty = use `ffmpeg` |
 | `seconds` | `8` | max clip length per turn |
+| `speak` | `true` | speak the task summary aloud with the system voice when a task finishes (voice reply) |
 | `silence_ms` | `1200` | auto-stop the default ffmpeg recorder after this much silence (`0` = always wait `seconds`); uses ffmpeg `silencedetect` and stops the recording gracefully |
 | `speak` | `false` | speak status messages |
 
@@ -192,6 +194,7 @@ This was verified end-to-end against DashScope: a `say`-generated wav → transc
 | `CANOPY_VOICE_SECONDS` | `voice.seconds` |
 | `CANOPY_VOICE_AUTO_SEND` | `voice.auto_send` |
 | `CANOPY_VOICE_SILENCE_MS` | `voice.silence_ms` |
+| `CANOPY_UI_LANGUAGE` | `ui_language` (`auto` / `en` / `zh`) |
 | `CANOPY_POINTER_INTERRUPT` | `pointer_interrupt` (0 / false to disable) |
 
 ### Microphone permission
@@ -309,3 +312,19 @@ python3 scripts/bench.py --llm      # also times one dry-run model round
 ```
 
 Prints median milliseconds and `--json` for tooling. Use it to compare before/after changes.
+
+
+## Interface language
+
+`ui_language` is `auto` (default), `en`, or `zh`. `auto` follows the browser / WebView locale
+(`navigator.language`). Change it from **Settings → Interface language** — the settings page, the
+floating bar and the dashboard all re-render in the new language; no restart is needed. The
+translations live in `crates/canopy-ui/assets/i18n.js` (English source string → 简体中文) and are
+applied by a small DOM walker plus `canopyT()` for strings built in JS.
+
+## Voice reply
+
+When `voice.speak` is true (default), a finished task's summary is spoken with the system voice:
+`say` on macOS, `spd-say` / `espeak` on Linux, SAPI on Windows. It runs in a background thread so it
+never blocks the next task. Turn it off in **Settings → Voice → Speak the result aloud** or with
+`voice.speak = false` / `CANOPY_VOICE_SPEAK=0`. Cancelled tasks are not spoken.

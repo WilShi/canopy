@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-66%20offline-informational.svg)](#verification)
+[![Tests](https://img.shields.io/badge/tests-69%20offline-informational.svg)](#verification)
 
 **Screenshot → plan → act → screenshot**, in a loop. Simple commands never touch a model. Risky actions go through a deterministic gate. Everything streams, so the first click fires while the model is still writing the second command.
 
@@ -30,6 +30,8 @@
 > **New in 0.2.1** — the model now knows Canopy's own settings, commands and shortcuts (ask it how to change the model), and the bar fixes the UX issues from a live trial: focus returns to the input after a task, the first click after switching apps is no longer swallowed, the watch pane refreshes its screenshot, and missing API keys show a hint.
 >
 > **New in 0.2.2** — latency knobs you can tune: `model.thinking` (default `low`), `screenshot_width` (default 1024), `model.max_tokens` 512, self-knowledge only when relevant, tighter output guidance, more fast-path shortcuts — full [configuration reference](docs/configuration.md).
+>
+> **New in 0.8.0** — **UI language switch**: Settings has an **Interface language** selector (`Auto` / `English` / `中文`, config `ui_language`), and the bar, dashboard and settings page all follow it. **Voice replies**: `voice.speak` (default on) now speaks the task summary with the system voice when a task finishes — a real voice reply, not just text. Also fixed: old leaf/indigo favicons, a `macОS` typo.
 >
 > **New in 0.7.0** — speed & interruption pass: screenshots now default to **720 px** and JPEG capture is direct (no PNG round trip); voice recording **auto-stops on silence** (`voice.silence_ms`, default 1200); **moving the pointer pauses the task before the next step** (`pointer_interrupt`, default on); `scripts/bench.py` latency scoreboard.
 >
@@ -180,6 +182,7 @@ api_key = ""              # falls back to the planner key when empty
 language = "zh"           # optional ISO 639-1 hint; empty = auto-detect
 seconds = 8               # clip length
 auto_send = false         # true = run the transcript immediately
+speak = true              # speak the task summary aloud when a task finishes
 record_command = ""       # custom recorder, %s = output path. Empty = ffmpeg avfoundation
 ```
 

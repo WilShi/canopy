@@ -99,6 +99,7 @@
     </div>
   </div>
 </div>
+<script src="/i18n.js"></script>
 <script>
 'use strict';
 
@@ -153,16 +154,16 @@ function feedHtml(t) {
   var evs = t.events || [];
   for (var i = 0; i < evs.length; i++) {
     var e = evs[i].ev;
-    if (e.type === 'step') { flush(); h += '<div class="steprow">STEP ' + e.index + ' / ' + e.max + '</div>'; }
+    if (e.type === 'step') { flush(); h += '<div class="steprow">' + canopyT('STEP') + ' ' + e.index + ' / ' + e.max + '</div>'; }
     else if (e.type === 'plan_line') { flush(); if (/^(done|fail)\b/.test(e.text)) continue; pending = e.text; }
     else if (e.type === 'executed') { h += '<div class="row ' + (e.ok ? '' : 'err') + '"><span class="k">' + (e.ok ? '✓' : '✗') + '</span><span class="cmdline">' + esc(e.command) + '</span><span>' + Math.round(e.ms) + ' ms</span></div>'; pending = null; }
-    else if (e.type === 'observe') { flush(); h += '<div class="row"><span class="k">◌</span><span>' + e.width + '×' + e.height + ' · ' + esc(e.app || '?') + ' · ' + (e.changed ? 'changed' : 'same') + ' · ' + e.ms + ' ms</span></div>'; }
+    else if (e.type === 'observe') { flush(); h += '<div class="row"><span class="k">◌</span><span>' + e.width + '×' + e.height + ' · ' + esc(e.app || '?') + ' · ' + canopyT(e.changed ? 'changed' : 'same') + ' · ' + e.ms + ' ms</span></div>'; }
     else if (e.type === 'done') { flush(); h += '<div class="row"><span class="k">✓</span><span class="ver">' + esc(e.summary) + '</span></div>'; }
     else if (e.type === 'fail') { flush(); h += '<div class="row"><span class="k">✗</span><span class="verr">' + esc(e.reason) + '</span></div>'; }
     else if (e.type === 'route') { h += '<div class="row"><span class="k">⚡</span><span>' + esc(e.rule) + ' · ' + esc((e.commands || []).join(' ; ')) + '</span></div>'; }
   }
   flush();
-  return h || '<div class="empty">No activity yet.</div>';
+  return h || ('<div class="empty">' + canopyT('No activity yet.') + '</div>');
 }
 
 function syncSize() {
@@ -178,7 +179,7 @@ function render() {
   var t = curTask();
 
   $('status').className = 'status ' + st;
-  $('statusText').textContent = ({ idle: 'Ready', running: 'Working…', waiting_confirmation: 'Needs your OK', done: 'Done', failed: 'Failed', cancelled: 'Stopped' })[st] || st;
+  $('statusText').textContent = canopyT(({ idle: 'Ready', running: 'Working…', waiting_confirmation: 'Needs your OK', done: 'Done', failed: 'Failed', cancelled: 'Stopped' })[st] || st);
 
   var busy = st === 'running' || st === 'waiting_confirmation';
   $('stopBtn').classList.toggle('hidden', !busy);
@@ -191,7 +192,7 @@ function render() {
   var c = S.confirm;
   $('confirm').classList.toggle('hidden', !c);
   if (c) {
-    $('confirmRisk').textContent = c.risk;
+    $('confirmRisk').textContent = canopyT(c.risk);
     $('confirmCmd').textContent = c.command;
     $('confirmReason').textContent = c.reason || '';
   }
@@ -201,36 +202,36 @@ function render() {
   if (voiceBusy) {
     sub.classList.remove('hidden');
     sub.className = 'sub';
-    $('subStep').textContent = '🎙 MIC';
-    $('subText').textContent = 'Listening… ' + ((S.voice && S.voice.seconds) || 8) + 's — speak now';
+    $('subStep').textContent = canopyT('🎙 MIC');
+    $('subText').textContent = canopyT('Listening… ') + ((S.voice && S.voice.seconds) || 8) + canopyT('s — speak now');
   } else if (voiceError) {
     sub.classList.remove('hidden');
     sub.className = 'sub err';
-    $('subStep').textContent = 'MIC ERR';
+    $('subStep').textContent = canopyT('MIC ERR');
     $('subText').textContent = voiceError;
   } else if (st === 'idle' && S.api_key_set === false) {
     sub.classList.remove('hidden');
     sub.className = 'sub err';
-    $('subStep').textContent = 'NO KEY';
-    $('subText').textContent = 'No API key set — run: canopy config --init · or set CANOPY_API_KEY';
+    $('subStep').textContent = canopyT('NO KEY');
+    $('subText').textContent = canopyT('No API key set — run: canopy config --init · or set CANOPY_API_KEY');
   } else if (st === 'idle' || !t) { sub.classList.add('hidden'); }
   else {
     sub.classList.remove('hidden');
     sub.className = 'sub';
     if (st === 'running' || st === 'waiting_confirmation') {
-      $('subStep').textContent = 'STEP ' + (t.steps || 0) + ' / ' + S.max_steps;
+      $('subStep').textContent = canopyT('STEP') + ' ' + (t.steps || 0) + ' / ' + S.max_steps;
       $('subText').textContent = lastLine(t);
     } else if (st === 'done') {
       sub.classList.add('ok');
-      $('subStep').textContent = '✓ DONE';
+      $('subStep').textContent = canopyT('✓ DONE');
       $('subText').textContent = t.summary;
     } else if (st === 'failed') {
       sub.classList.add('err');
-      $('subStep').textContent = '✗ FAILED';
+      $('subStep').textContent = canopyT('✗ FAILED');
       $('subText').textContent = t.summary;
     } else if (st === 'cancelled') {
-      $('subStep').textContent = '■ STOPPED';
-      $('subText').textContent = 'stopped by you';
+      $('subStep').textContent = canopyT('■ STOPPED');
+      $('subText').textContent = canopyT('stopped by you');
     }
   }
 
@@ -245,6 +246,7 @@ function render() {
   }
 
   syncSize();
+  if (window.canopyTranslateDom) canopyTranslateDom(document.body);
 }
 
 async function refresh() {
@@ -252,6 +254,11 @@ async function refresh() {
     var r = await fetch('/api/state');
     var s = await r.json();
     S = s;
+    if (window.canopySetLang) {
+      var ls = s.ui_language || 'auto';
+      if (window.__langSeen === undefined) { window.__langSeen = ls; canopySetLang(ls); }
+      else if (window.__langSeen !== ls) { window.__langSeen = ls; location.reload(); return; }
+    }
     var st = s.status || 'idle';
     var wasBusy = prevStatus === 'running' || prevStatus === 'waiting_confirmation';
     var isBusy = st === 'running' || st === 'waiting_confirmation';
@@ -315,7 +322,7 @@ async function startVoice() {
     render();
     if (j.auto_send) { startRun(); return; }
   } else {
-    voiceError = (j && j.error) || 'voice input failed';
+    voiceError = (j && j.error) || canopyT('voice input failed');
   }
   render();
 }
