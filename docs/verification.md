@@ -336,3 +336,6 @@ Found and fixed in this pass:
   a `BarWebView` subclass now accepts the first mouse
 - the watch pane showed a stale screenshot after fast-path tasks → opening it triggers /api/observe
 - `▾` did not change to `▴` when open; no hint when no API key is set
+
+GitHub Actions [run 49763122359](https://github.com/WilShi/canopy/actions/runs/49763122359):
+`test (ubuntu-latest)` and `test (macos-latest)` both **success** (fmt, clippy, 50 tests).
