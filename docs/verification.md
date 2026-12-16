@@ -412,3 +412,6 @@ Compared against the biggest open-source Skydive alternative, Freefall
 
 Not exercised: real microphone capture through ffmpeg avfoundation (same pipeline as canopy talk;
 the recording step itself was replaced by voice.record_command for the tests).
+
+GitHub Actions [run 49792183627](https://github.com/WilShi/canopy/actions/runs/49792183627):
+`test (ubuntu-latest)` and `test (macos-latest)` both **success** (fmt, clippy, 57 tests).
