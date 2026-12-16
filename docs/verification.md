@@ -482,3 +482,5 @@ CI: [run 49805764035](https://github.com/WilShi/canopy/actions/runs/49805764035)
 Notes: the NSStatusItem exists but macOS parks it off-screen (x = -4447) because the menu bar is
 full — hence the in-bar ⚙ / ⏻ buttons, Dock icon, app menu and ⌘Q. Setting a new API key via the
 page writes it to config.toml; leaving the key field empty leaves the file's key untouched.
+
+CI: [run 49810313430](https://github.com/WilShi/canopy/actions/runs/49810313430) — ubuntu-latest success (fmt, clippy, 63 tests, Windows cross-check via mingw). The macos-latest job sat queued ~20 min and was cancelled by GitHub without running; `gh run rerun 49810313430 --failed` then passed. v0.6.0 tag points at the CI-green commit 6b8c77b.
