@@ -1,11 +1,11 @@
-# 🌿 Canopy
+# <img src="docs/assets/logo.svg" width="34" alt="Canopy logo"> Canopy
 
 **对你的 Mac 说话。** 一个用 Rust 写的开源「实时电脑操作」实现 —— 灵感来自 [OpenAI 的 Skydive](https://openai.com/index/meet-skydive/)，但做成了单文件二进制、一套很小的命令语言，以及任何 agent 都能接入的 MCP server。
 
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-60%20offline-informational.svg)](#验证)
+[![Tests](https://img.shields.io/badge/tests-63%20offline-informational.svg)](#验证)
 
 **截图 → 规划 → 执行 → 再截图**，一轮一轮来。简单命令完全不经过模型；有风险的动作要过一道确定性闸门。全程流式：模型还在写第二行，第一个点击就已经落下去了。
 
@@ -30,6 +30,8 @@
 > **0.2.1 新增** —— 模型现在知道 Canopy 自己的设置、命令和快捷键（可以问它怎么改模型）；浮条修了实测里发现的交互问题：任务完成后焦点回到输入框、切过 App 后第一次点击不再被吞、watch 面板截图会刷新、没配 API key 会有提示。
 >
 > **0.2.2 新增** —— 一堆可调的延迟/成本开关：`model.thinking`（默认 `low`）、`screenshot_width`（默认 1024）、`model.max_tokens` 512、self-knowledge 只在相关时注入、更紧的输出约束、更多 fast path；完整[配置参考](docs/configuration.md)。
+>
+> **0.6.0 新增** —— **设置页**：点浮条里的 ⚙（或打开 `/settings`），用表单改模型、语音、policy、decider、隐私设置——保存到 `config.toml`，不用重启。新的墨黑纸感 logo、**Dock 图标** + 应用菜单（⌘, 设置 · ⌘Q 退出）、浮条里的 ⚙ / ⏻ 按钮，退出时连 UI server 一起停。
 >
 > **0.5.0 新增** —— **辅助功能元素树**（`--ax`：role、label、中心坐标，模型可直接点中心）、可选的**决策模型**（`--decider`：每轮后用一个便宜模型判断“目标完成了吗”）、**按 App 的 notes**（`app_notes`）和 **private apps 护栏**（`private_apps`）。62 个测试。
 >
@@ -127,6 +129,23 @@ canopy ui
   └─ canopy-bar http://127.0.0.1:PORT/bar  ── 560pt NSPanel + WKWebView，⌃⌥Space 热键
 ```
 
+## 设置
+
+所有设置都可以在本地设置页里改：点浮条的 **⚙** 按钮、dashboard 上的 **Settings** 链接，或直接打开
+`http://127.0.0.1:PORT/settings`。改完按 **Save changes**（⌘S）。
+
+![Canopy 设置页](docs/assets/settings.png)
+
+- **Model** —— base URL、模型 id、API key、thinking / detail / max tokens / timeout / temperature，
+  还有一键 provider preset（DashScope、OpenAI、OpenRouter、Ollama、LM Studio、vLLM、custom）。
+- **Voice** —— API 形态（transcribe / chat）、model、base URL、key、language、秒数、auto-send、自定义录音命令。
+- **Behavior** —— policy、max steps、截图宽度、history、self-knowledge、accessibility 元素树、
+  decision model 及其 model/base URL/max tokens。
+- **Privacy & app notes** —— private apps、app notes、risky phrases、dangerous key combos。
+
+保存会写 `config.toml`，下一个任务生效，不用重启。API key 只有你新输入时才会写入文件；来自环境变量的
+key 不会被复制到磁盘。页面无外部资源，走的是同一个 localhost API（`GET /api/config`、`POST /api/config`）。
+
 ## 语音输入
 
 `canopy ui` 的浮条里有一个 **🎤 按钮**（全局快捷键 **⌥⇧Space**）：录一段 → 用你配置的语音识别模型
@@ -164,7 +183,6 @@ api_key = "sk-..."        # 或 CANOPY_VOICE_API_KEY
 
 全部字段与配方见 [docs/configuration.md](docs/configuration.md#voice)。
 
-## 快速开始
 ## 快速开始
 
 需要：macOS 14+、Rust **1.78+**、Xcode Command Line Tools。引擎和 MCP server 在其它平台也能编译，只有平台层是 macOS。

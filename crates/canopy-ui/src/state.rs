@@ -15,8 +15,8 @@ use canopy_core::Command;
 use canopy_mcp::server::ConfirmSlot;
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
 
 pub fn now_ms() -> u64 {
     std::time::SystemTime::now()
@@ -142,7 +142,7 @@ pub struct UiTask {
 }
 
 pub struct UiState {
-    pub cfg: Config,
+    pub cfg: RwLock<Config>,
     pub platform: Arc<UiPlatform>,
     pub screen: Arc<Mutex<ScreenInfo>>,
     pub tasks: Mutex<Vec<UiTask>>,
@@ -150,6 +150,7 @@ pub struct UiState {
     pub confirm: Arc<ConfirmSlot>,
     pub cancel: CancelFlag,
     task_seq: AtomicU64,
+    port: AtomicU16,
 }
 
 impl UiState {
@@ -157,7 +158,7 @@ impl UiState {
         let ui_platform = Arc::new(UiPlatform::new(platform));
         let screen = ui_platform.screen();
         Arc::new(UiState {
-            cfg,
+            cfg: RwLock::new(cfg),
             platform: ui_platform,
             screen,
             tasks: Mutex::new(Vec::new()),
@@ -165,12 +166,127 @@ impl UiState {
             confirm: Arc::new(ConfirmSlot::new()),
             cancel: CancelFlag::new(),
             task_seq: AtomicU64::new(0),
+            port: AtomicU16::new(8796),
         })
+    }
+
+    /// Snapshot of the current config.
+    pub fn cfg(&self) -> Config {
+        self.cfg.read().unwrap().clone()
+    }
+
+    pub fn set_port(&self, port: u16) {
+        self.port.store(port, Ordering::SeqCst);
+    }
+
+    pub fn port(&self) -> u16 {
+        self.port.load(Ordering::SeqCst)
+    }
+
+    /// JSON-safe view of the editable settings (API keys are never included).
+    pub fn config_json(&self) -> Value {
+        let cfg = self.cfg.read().unwrap();
+        let presets: Vec<Value> = canopy_core::providers::PRESETS
+            .iter()
+            .map(|p| {
+                json!({
+                    "id": p.id, "label": p.label, "base_url": p.base_url,
+                    "model": p.model, "key_env": p.key_env, "local": p.local,
+                    "note": p.note,
+                })
+            })
+            .collect();
+        json!({
+            "config_path": Config::config_path().display().to_string(),
+            "model": {
+                "model": cfg.model.model,
+                "base_url": cfg.model.base_url,
+                "api_key_set": !cfg.model.api_key.is_empty(),
+                "max_tokens": cfg.model.max_tokens,
+                "temperature": cfg.model.temperature,
+                "timeout_secs": cfg.model.timeout_secs,
+                "detail": cfg.model.detail,
+                "thinking": cfg.model.thinking,
+            },
+            "voice": {
+                "api": cfg.voice.api,
+                "model": cfg.voice.model,
+                "base_url": cfg.voice.base_url,
+                "api_key_set": !cfg.voice.api_key.is_empty(),
+                "language": cfg.voice.language,
+                "seconds": cfg.voice.seconds,
+                "auto_send": cfg.voice.auto_send,
+                "record_command": cfg.voice.record_command,
+            },
+            "policy": cfg.policy,
+            "max_steps": cfg.max_steps,
+            "history_steps": cfg.history_steps,
+            "screenshot_width": cfg.screenshot_width,
+            "self_knowledge": cfg.self_knowledge,
+            "ax_summary": cfg.ax_summary,
+            "no_fast_path": cfg.no_fast_path,
+            "extra_risky_phrases": cfg.extra_risky_phrases,
+            "dangerous_keys": cfg.dangerous_keys,
+            "decider": {
+                "enabled": cfg.decider.enabled,
+                "model": cfg.decider.model,
+                "base_url": cfg.decider.base_url,
+                "api_key_set": !cfg.decider.api_key.is_empty(),
+                "max_tokens": cfg.decider.max_tokens,
+            },
+            "app_notes": cfg.app_notes,
+            "private_apps": cfg.private_apps,
+            "providers": presets,
+        })
+    }
+
+    /// Apply an edit from the settings page: patch the in-memory config, persist
+    /// it to config.toml, and return the new JSON view.
+    pub fn update_config(&self, patch: &Value) -> std::result::Result<Value, String> {
+        let mut lock = self.cfg.write().unwrap();
+        let mut c = lock.clone();
+        apply_config_patch(&mut c, patch)?;
+        let path = Config::config_path();
+        // Never leak env-sourced API keys into config.toml: unless this patch
+        // explicitly set/cleared a key, keep whatever the file already had.
+        let prev = Config::load_file(&path);
+        let mut to_save = c.clone();
+        let set = |group: &str| {
+            patch
+                .get(group)
+                .and_then(|g| g.get("api_key"))
+                .and_then(Value::as_str)
+                .map(|k| !k.is_empty())
+                .unwrap_or(false)
+        };
+        let cleared = |group: &str| {
+            patch
+                .get(group)
+                .and_then(|g| g.get("clear_api_key"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+        };
+        if !set("model") && !cleared("model") {
+            to_save.model.api_key = prev.model.api_key.clone();
+        }
+        if !set("voice") && !cleared("voice") {
+            to_save.voice.api_key = prev.voice.api_key.clone();
+        }
+        if !set("decider") && !cleared("decider") {
+            to_save.decider.api_key = prev.decider.api_key.clone();
+        }
+        to_save
+            .save_to(&path)
+            .map_err(|e| format!("could not write {}: {e:#}", path.display()))?;
+        *lock = c;
+        drop(lock);
+        Ok(self.config_json())
     }
 
     /// Take one screenshot without starting a task (UI "Refresh screen").
     pub fn observe_now(&self) -> anyhow::Result<()> {
-        self.platform.capture(self.cfg.screenshot_width)?;
+        self.platform
+            .capture(self.cfg.read().unwrap().screenshot_width)?;
         Ok(())
     }
 
@@ -238,7 +354,7 @@ impl UiState {
         policy: Option<String>,
         max_steps: Option<u32>,
     ) {
-        let mut cfg = self.cfg.clone();
+        let mut cfg = self.cfg();
         if let Some(p) = policy.as_deref().and_then(PolicyMode::parse) {
             cfg.policy = p.as_str().to_string();
         }
@@ -368,10 +484,12 @@ impl UiState {
     /// Record one clip and transcribe it with the configured ASR model
     /// (used by the bar's mic button; blocks this thread while recording).
     pub fn voice_once(&self) -> std::result::Result<String, String> {
-        canopy_core::voice::listen_once(&self.cfg).map_err(|e| format!("{e:#}"))
+        let cfg = self.cfg();
+        canopy_core::voice::listen_once(&cfg).map_err(|e| format!("{e:#}"))
     }
 
     pub fn snapshot(&self) -> Value {
+        let cfg = self.cfg();
         let tasks = self.tasks.lock().unwrap();
         let cur = self.current.lock().unwrap().clone();
         let now = now_ms();
@@ -414,16 +532,16 @@ impl UiState {
         json!({
             "version": env!("CARGO_PKG_VERSION"),
             "status": status,
-            "model": self.cfg.model.model,
-            "policy": self.cfg.policy,
-            "max_steps": self.cfg.max_steps,
-            "api_key_set": !self.cfg.model.api_key.is_empty(),
+            "model": cfg.model.model,
+            "policy": cfg.policy,
+            "max_steps": cfg.max_steps,
+            "api_key_set": !cfg.model.api_key.is_empty(),
             "voice": json!({
-                "api": self.cfg.voice.api,
-                "model": self.cfg.voice.model,
-                "seconds": self.cfg.voice.seconds,
-                "language": self.cfg.voice.language,
-                "auto_send": self.cfg.voice.auto_send,
+                "api": cfg.voice.api,
+                "model": cfg.voice.model,
+                "seconds": cfg.voice.seconds,
+                "language": cfg.voice.language,
+                "auto_send": cfg.voice.auto_send,
             }),
             "platform": self.platform.name(),
             "screen": screen_json,
@@ -500,5 +618,214 @@ mod tests {
         assert!(!text.contains("image/jpeg"));
         assert!(!text.contains("base64"));
         assert!(v["screen"].get("jpeg").is_none());
+    }
+}
+
+/// Apply a JSON config patch to a Config (no I/O). Used by the settings page.
+pub fn apply_config_patch(c: &mut Config, patch: &Value) -> std::result::Result<(), String> {
+    let obj = patch
+        .as_object()
+        .ok_or_else(|| "config patch must be a JSON object".to_string())?;
+
+    if let Some(m) = obj.get("model").and_then(Value::as_object) {
+        if let Some(v) = m.get("model").and_then(Value::as_str).map(str::trim) {
+            if !v.is_empty() {
+                c.model.model = v.to_string();
+            }
+        }
+        if let Some(v) = m.get("base_url").and_then(Value::as_str).map(str::trim) {
+            if !v.is_empty() {
+                c.model.base_url = v.to_string();
+            }
+        }
+        if let Some(v) = m.get("api_key").and_then(Value::as_str) {
+            if !v.is_empty() {
+                c.model.api_key = v.to_string();
+            }
+        }
+        if m.get("clear_api_key").and_then(Value::as_bool) == Some(true) {
+            c.model.api_key.clear();
+        }
+        if let Some(v) = m.get("max_tokens").and_then(Value::as_u64) {
+            c.model.max_tokens = (v as u32).clamp(64, 8192);
+        }
+        if let Some(v) = m.get("timeout_secs").and_then(Value::as_u64) {
+            c.model.timeout_secs = v.clamp(5, 600);
+        }
+        if let Some(v) = m.get("temperature") {
+            if v.is_null() {
+                c.model.temperature = None;
+            } else if let Some(f) = v.as_f64() {
+                c.model.temperature = Some(f as f32);
+            }
+        }
+        if let Some(v) = m.get("detail").and_then(Value::as_str) {
+            c.model.detail = v.to_string();
+        }
+        if let Some(v) = m.get("thinking").and_then(Value::as_str) {
+            c.model.thinking = v.to_string();
+        }
+    }
+
+    if let Some(v) = obj.get("voice").and_then(Value::as_object) {
+        if let Some(x) = v.get("api").and_then(Value::as_str) {
+            c.voice.api = x.to_string();
+        }
+        if let Some(x) = v.get("model").and_then(Value::as_str) {
+            c.voice.model = x.trim().to_string();
+        }
+        if let Some(x) = v.get("base_url").and_then(Value::as_str) {
+            c.voice.base_url = x.trim().to_string();
+        }
+        if let Some(x) = v.get("api_key").and_then(Value::as_str) {
+            if !x.is_empty() {
+                c.voice.api_key = x.to_string();
+            }
+        }
+        if v.get("clear_api_key").and_then(Value::as_bool) == Some(true) {
+            c.voice.api_key.clear();
+        }
+        if let Some(x) = v.get("language").and_then(Value::as_str) {
+            c.voice.language = x.trim().to_string();
+        }
+        if let Some(x) = v.get("seconds").and_then(Value::as_u64) {
+            c.voice.seconds = (x as u32).clamp(1, 60);
+        }
+        if let Some(x) = v.get("auto_send").and_then(Value::as_bool) {
+            c.voice.auto_send = x;
+        }
+        if let Some(x) = v.get("record_command").and_then(Value::as_str) {
+            c.voice.record_command = x.to_string();
+        }
+    }
+
+    if let Some(p) = obj.get("policy").and_then(Value::as_str) {
+        match p {
+            "dry_run" | "review" | "auto" => c.policy = p.to_string(),
+            _ => return Err("policy must be dry_run, review or auto".into()),
+        }
+    }
+    if let Some(v) = obj.get("max_steps").and_then(Value::as_u64) {
+        c.max_steps = (v as u32).clamp(1, 100);
+    }
+    if let Some(v) = obj.get("history_steps").and_then(Value::as_u64) {
+        c.history_steps = (v as usize).clamp(1, 50);
+    }
+    if let Some(v) = obj.get("screenshot_width").and_then(Value::as_u64) {
+        c.screenshot_width = (v as u32).clamp(320, 2560);
+    }
+    if let Some(x) = obj.get("self_knowledge").and_then(Value::as_str) {
+        match x {
+            "auto" | "always" | "never" => c.self_knowledge = x.to_string(),
+            _ => return Err("self_knowledge must be auto, always or never".into()),
+        }
+    }
+    if let Some(b) = obj.get("ax_summary").and_then(Value::as_bool) {
+        c.ax_summary = b;
+    }
+    if let Some(b) = obj.get("no_fast_path").and_then(Value::as_bool) {
+        c.no_fast_path = b;
+    }
+
+    if let Some(a) = obj.get("app_notes").and_then(Value::as_object) {
+        c.app_notes = a
+            .iter()
+            .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
+            .filter(|(k, v)| !k.trim().is_empty() && !v.trim().is_empty())
+            .collect();
+    }
+    if let Some(a) = obj.get("private_apps").and_then(Value::as_array) {
+        c.private_apps = a
+            .iter()
+            .filter_map(|v| v.as_str())
+            .map(str::trim)
+            .filter(|x| !x.is_empty())
+            .map(str::to_string)
+            .collect();
+    }
+    if let Some(a) = obj.get("extra_risky_phrases").and_then(Value::as_array) {
+        c.extra_risky_phrases = a
+            .iter()
+            .filter_map(|v| v.as_str())
+            .map(str::trim)
+            .filter(|x| !x.is_empty())
+            .map(str::to_string)
+            .collect();
+    }
+    if let Some(a) = obj.get("dangerous_keys").and_then(Value::as_array) {
+        c.dangerous_keys = a
+            .iter()
+            .filter_map(|v| v.as_str())
+            .map(str::trim)
+            .filter(|x| !x.is_empty())
+            .map(str::to_string)
+            .collect();
+    }
+
+    if let Some(d) = obj.get("decider").and_then(Value::as_object) {
+        if let Some(b) = d.get("enabled").and_then(Value::as_bool) {
+            c.decider.enabled = b;
+        }
+        if let Some(x) = d.get("model").and_then(Value::as_str) {
+            c.decider.model = x.trim().to_string();
+        }
+        if let Some(x) = d.get("base_url").and_then(Value::as_str) {
+            c.decider.base_url = x.trim().to_string();
+        }
+        if let Some(x) = d.get("api_key").and_then(Value::as_str) {
+            if !x.is_empty() {
+                c.decider.api_key = x.to_string();
+            }
+        }
+        if d.get("clear_api_key").and_then(Value::as_bool) == Some(true) {
+            c.decider.api_key.clear();
+        }
+        if let Some(x) = d.get("max_tokens").and_then(Value::as_u64) {
+            c.decider.max_tokens = (x as u32).clamp(8, 512);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod config_patch_tests {
+    use super::*;
+
+    #[test]
+    fn config_patch_updates_fields_and_keeps_keys_unless_changed() {
+        let mut c = Config::default();
+        c.model.api_key = "sk-old".into();
+        apply_config_patch(
+            &mut c,
+            &json!({
+                "model": {"model": "m1", "api_key": "", "max_tokens": 100},
+                "voice": {"api": "chat", "auto_send": true},
+                "policy": "auto",
+                "max_steps": 7,
+                "private_apps": ["1Password", " ", "Keychain"],
+                "app_notes": {"Chrome": "note one", " ": "ignored"},
+                "decider": {"enabled": true},
+            }),
+        )
+        .unwrap();
+        assert_eq!(c.model.model, "m1");
+        assert_eq!(c.model.api_key, "sk-old");
+        assert_eq!(c.model.max_tokens, 100);
+        assert_eq!(c.voice.api, "chat");
+        assert!(c.voice.auto_send);
+        assert_eq!(c.policy, "auto");
+        assert_eq!(c.max_steps, 7);
+        assert_eq!(
+            c.private_apps,
+            vec!["1Password".to_string(), "Keychain".to_string()]
+        );
+        assert_eq!(
+            c.app_notes.get("Chrome").map(String::as_str),
+            Some("note one")
+        );
+        assert!(c.decider.enabled);
+        assert!(apply_config_patch(&mut c, &json!({"policy": "bogus"})).is_err());
+        apply_config_patch(&mut c, &json!({"model": {"clear_api_key": true}})).unwrap();
+        assert!(c.model.api_key.is_empty());
     }
 }

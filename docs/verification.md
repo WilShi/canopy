@@ -461,3 +461,24 @@ indexing `p.windows[i]` works and is what the shipped script uses. Chrome only e
 content with its accessibility mode on; measurement above is with it off.
 
 CI: [run 49805764035](https://github.com/WilShi/canopy/actions/runs/49805764035) — ubuntu-latest and macos-latest both **success** (fmt, clippy, 62 tests, Windows cross-check via mingw).
+
+
+---
+
+## 16. Settings page, Dock icon, new brand (0.6.0)
+
+| Check | Result |
+|---|---|
+| GET /api/config → editable config (api_key_set flags, 7 provider presets) | pass |
+| Playwright on /settings: fields filled (qwen4-max, max_steps 12, providers 8 options) | pass |
+| change max_steps 12 → 13, click Save → toast "Saved to config.toml", /api/config max_steps = 13 | pass |
+| config.toml written (max_steps = 13), all three api_key = "" → env key not leaked | pass |
+| delete config.toml, restart → max_steps back to 12 (env config) | pass |
+| POST /api/open-settings → {"ok":true,"url":...}; POST /api/quit → server process exits | pass |
+| canopy-bar is a Foreground app (Dock icon); app menu: Settings…, Show Bar, Hide Bar, Quit Canopy | pass |
+| new logo SVG in bar, dashboard, settings + ObjC NSImage menu-bar template icon + Dock icon | pass |
+| 63 tests (43 core + 4 SSE + 6 MCP + 5 platform + 5 UI-state); fmt / clippy | pass |
+
+Notes: the NSStatusItem exists but macOS parks it off-screen (x = -4447) because the menu bar is
+full — hence the in-bar ⚙ / ⏻ buttons, Dock icon, app menu and ⌘Q. Setting a new API key via the
+page writes it to config.toml; leaving the key field empty leaves the file's key untouched.

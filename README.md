@@ -1,11 +1,11 @@
-# 🌿 Canopy
+# <img src="docs/assets/logo.svg" width="34" alt="Canopy logo"> Canopy
 
 **Talk to your Mac.** An open-source, Rust take on real-time computer use — the idea behind [OpenAI's Skydive](https://openai.com/index/meet-skydive/), rebuilt as one binary, a tiny command language, and an MCP server any agent can drive.
 
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-60%20offline-informational.svg)](#verification)
+[![Tests](https://img.shields.io/badge/tests-63%20offline-informational.svg)](#verification)
 
 **Screenshot → plan → act → screenshot**, in a loop. Simple commands never touch a model. Risky actions go through a deterministic gate. Everything streams, so the first click fires while the model is still writing the second command.
 
@@ -30,6 +30,8 @@
 > **New in 0.2.1** — the model now knows Canopy's own settings, commands and shortcuts (ask it how to change the model), and the bar fixes the UX issues from a live trial: focus returns to the input after a task, the first click after switching apps is no longer swallowed, the watch pane refreshes its screenshot, and missing API keys show a hint.
 >
 > **New in 0.2.2** — latency knobs you can tune: `model.thinking` (default `low`), `screenshot_width` (default 1024), `model.max_tokens` 512, self-knowledge only when relevant, tighter output guidance, more fast-path shortcuts — full [configuration reference](docs/configuration.md).
+>
+> **New in 0.6.0** — the **Settings page**: click ⚙ in the bar (or go to `/settings`) to edit model, voice, policy, decider and privacy from a form — saved to `config.toml`, no restart. New ink-on-paper logo, a **Dock icon** with app menu (⌘, Settings · ⌘Q Quit), ⚙ / ⏻ buttons in the bar, and quitting now also stops the UI server.
 >
 > **New in 0.5.0** — **accessibility element tree** (`--ax`: role, label, centre — the model can click the centre), an optional **decision model** (`--decider`: a cheap judge asks "is the goal done?" after each round), **per-app notes** (`app_notes`) and a **private-apps guard** (`private_apps`). 62 tests.
 >
@@ -94,6 +96,8 @@ your way until you call it.
 
 ![Canopy bar — idle](docs/assets/bar-idle.png)
 
+The look follows OpenAI Skydive's own visual language: warm paper, ink black, one sky-blue accent.
+
 ```bash
 canopy ui              # local server + the floating bar (⌃⌥Space shows/hides it)
 canopy ui --no-open    # serve only; print the URL
@@ -107,7 +111,8 @@ canopy ui --dashboard  # the full-page dashboard in a Chrome app window (optiona
   inside the bar — it only grows when you ask.
 - **A risky action stops at the bar.** The bar grows an amber strip with the exact command,
   its risk and **Deny** / **Approve**. Nothing happens until you click. `Esc` denies, `⌘↵` approves.
-- **⌃⌥Space** shows or hides the bar from anywhere; the 🌿 menu-bar item does the same (and quits).
+- **⌃⌥Space** shows or hides the bar from anywhere. The **Dock icon** has Settings… (⌘,), Show/Hide and Quit Canopy (⌘Q); there is also a menu-bar item, though macOS hides menu-bar extras when the bar is full.
+- **⚙** opens the settings page in your browser; **⏻** quits the bar and the local server together.
 - The bar is a borderless, always-on-top AppKit panel (does not steal focus, drag it by its
   background). It resizes itself to its content and remembers its bottom edge.
 - **Ask it about itself**: the system prompt carries an `About Canopy` block (current model/policy/config path, how to change them, commands, shortcuts, limits) — "how do I change the model?" is answered directly, with no clicking around.
@@ -133,6 +138,27 @@ canopy ui
   ├─ tiny_http on 127.0.0.1:random ── /bar, / (dashboard), /api/*
   └─ canopy-bar http://127.0.0.1:PORT/bar  ── 560pt NSPanel + WKWebView, ⌃⌥Space hotkey
 ```
+
+## Settings
+
+Every setting is editable from a local settings page: click the **⚙** button in the bar, the
+**Settings** link on the dashboard, or open `http://127.0.0.1:PORT/settings` directly. Change
+anything and press **Save changes** (⌘S).
+
+![Canopy settings page](docs/assets/settings.png)
+
+- **Model** — base URL, model id, API key, thinking / detail / max tokens / timeout / temperature,
+  plus one-click provider presets (DashScope, OpenAI, OpenRouter, Ollama, LM Studio, vLLM, custom).
+- **Voice** — API shape (transcribe / chat), model, base URL, key, language, seconds, auto-send,
+  custom recorder command.
+- **Behavior** — policy, max steps, screenshot width, history, self-knowledge, accessibility tree,
+  decision model and its model/base URL/max tokens.
+- **Privacy & app notes** — private apps, app notes, risky phrases, dangerous key combos.
+
+Saving writes `config.toml` and applies to the next task — no restart. API keys are only written
+when you type a new one; keys that came from environment variables are never copied to disk.
+The page has no external assets and talks to the same localhost API (`GET /api/config`,
+`POST /api/config`).
 
 ## Voice input
 
@@ -173,7 +199,6 @@ Microphone permission belongs to the app that runs `canopy ui` (your terminal). 
 
 All fields and recipes: [docs/configuration.md](docs/configuration.md#voice).
 
-## Quick start
 ## Quick start
 
 Requirements: macOS 14+, Rust **1.78+**, Xcode Command Line Tools. The engine and the MCP

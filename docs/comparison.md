@@ -55,6 +55,12 @@ honest gap analysis: where Freefall is ahead, where Canopy is different, and wha
 - **Decision model** (`--decider` / `decider.enabled`): cheap judge after each action round.
 - **app_notes** and **private_apps** guard.
 
+## 0.6.0 (this round)
+
+- **Settings page** (/settings): form editing of every knob, provider presets, live save to config.toml.
+- **Dock icon + app menu** (⌘, Settings · ⌘Q Quit), ⚙ / ⏻ buttons in the bar, menu-bar item kept.
+- New ink-on-paper logo (SVG + NSImage) and warm-paper restyle of the bar, settings and dashboard (it follows Skydive's own warm-white / ink / sky-blue language); quitting stops the server too.
+
 ## Still missing (roadmap, in rough priority order)
 
 1. **Pointer interrupt** — pause/stop when the user moves the mouse or types.

@@ -2,7 +2,8 @@
 //
 // A 560pt wide, bottom-centred, borderless, always-on-top NSPanel that hosts
 // http://127.0.0.1:PORT/bar. It grows upward as the page asks (WKNavigation
-// postMessage -> "size"), can be toggled with ⌃⌥Space, and has a 🌿 menu-bar item.
+// postMessage -> "size"), can be toggled with ⌃⌥Space, and has a menu-bar item,
+// a Dock icon with an app menu (⌘, Settings, ⌘Q Quit).
 //
 // Build:  bash scripts/build_bar.sh
 // Run:    canopy ui            (spawns this helper automatically)
@@ -32,9 +33,11 @@
 @property (strong) WKWebView *web;
 @property (strong) NSStatusItem *statusItem;
 @property (assign) CGFloat bottomY;
+@property (copy) NSString *baseURL;
 - (void)showBar;
 - (void)toggleBar;
 - (void)startVoice;
+- (void)openSettings;
 @end
 
 static AppDelegate *gApp = nil;
@@ -51,26 +54,89 @@ static OSStatus hotKeyHandler(EventHandlerCallRef ref, EventRef ev, void *ud) {
     return noErr;
 }
 
+
+// The Canopy mark: a cyan→indigo→violet tile with three arcs and a node.
+// template=YES draws the glyph in black so the menu bar can tint it.
+static NSImage *canopyMark(CGFloat size, BOOL template) {
+    NSImage *img = [[NSImage alloc] initWithSize:NSMakeSize(size, size)];
+    [img lockFocus];
+    NSRect r = NSMakeRect(0, 0, size, size);
+    CGFloat u = size / 64.0;
+    if (!template) {
+        NSBezierPath *bg = [NSBezierPath bezierPathWithRoundedRect:r xRadius:size * 0.28 yRadius:size * 0.28];
+        [[NSColor colorWithSRGBRed:0.09 green:0.082 blue:0.059 alpha:1.0] setFill];
+        [bg fill];
+    }
+    NSColor *fg = template ? [NSColor blackColor]
+                           : [NSColor colorWithSRGBRed:0.984 green:0.976 blue:0.953 alpha:1.0];
+    [fg set];
+    NSBezierPath *a1 = [NSBezierPath bezierPath];
+    [a1 moveToPoint:NSMakePoint(14 * u, 24 * u)];
+    [a1 curveToPoint:NSMakePoint(32 * u, 49 * u) controlPoint1:NSMakePoint(14 * u, 38 * u) controlPoint2:NSMakePoint(24 * u, 49 * u)];
+    [a1 curveToPoint:NSMakePoint(50 * u, 24 * u) controlPoint1:NSMakePoint(40 * u, 49 * u) controlPoint2:NSMakePoint(50 * u, 38 * u)];
+    [a1 setLineWidth:5.2 * u];
+    [a1 setLineCapStyle:NSLineCapStyleRound];
+    [a1 stroke];
+    NSBezierPath *a2 = [NSBezierPath bezierPath];
+    [a2 moveToPoint:NSMakePoint(22 * u, 17 * u)];
+    [a2 curveToPoint:NSMakePoint(32 * u, 32 * u) controlPoint1:NSMakePoint(22 * u, 26 * u) controlPoint2:NSMakePoint(27 * u, 32 * u)];
+    [a2 curveToPoint:NSMakePoint(42 * u, 17 * u) controlPoint1:NSMakePoint(37 * u, 32 * u) controlPoint2:NSMakePoint(42 * u, 26 * u)];
+    [a2 setLineWidth:5.2 * u];
+    [a2 setLineCapStyle:NSLineCapStyleRound];
+    [a2 stroke];
+    NSColor *dotc = template ? [NSColor blackColor]
+                             : [NSColor colorWithSRGBRed:0.337 green:0.659 blue:1.0 alpha:1.0];
+    [dotc set];
+    NSBezierPath *dot = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(28 * u, 8 * u, 8 * u, 8 * u)];
+    [dot fill];
+    [img unlockFocus];
+    img.template = template;
+    return img;
+}
+
 @implementation AppDelegate
 
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
     gApp = self;
+    [self buildMainMenu];
     [self buildStatusItem];
     [self buildPanel];
     [self installHotKey];
     [self showBar];
 }
 
+- (void)buildMainMenu {
+    NSMenu *menubar = [[NSMenu alloc] initWithTitle:@""];
+    NSMenuItem *appItem = [[NSMenuItem alloc] initWithTitle:@"Canopy" action:nil keyEquivalent:@""];
+    NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"Canopy"];
+    NSMenuItem *settings = [[NSMenuItem alloc] initWithTitle:@"Settings…" action:@selector(openSettings) keyEquivalent:@","];
+    settings.target = self;
+    [appMenu addItem:settings];
+    NSMenuItem *show = [[NSMenuItem alloc] initWithTitle:@"Show Bar" action:@selector(showBar) keyEquivalent:@""];
+    show.target = self;
+    [appMenu addItem:show];
+    NSMenuItem *hide = [[NSMenuItem alloc] initWithTitle:@"Hide Bar" action:@selector(hideBar) keyEquivalent:@"h"];
+    hide.target = self;
+    [appMenu addItem:hide];
+    [appMenu addItem:[NSMenuItem separatorItem]];
+    NSMenuItem *q = [[NSMenuItem alloc] initWithTitle:@"Quit Canopy" action:@selector(quitApp) keyEquivalent:@"q"];
+    q.target = self;
+    [appMenu addItem:q];
+    appItem.submenu = appMenu;
+    [menubar addItem:appItem];
+    NSApp.mainMenu = menubar;
+}
+
 - (void)buildStatusItem {
     self.statusItem = [[NSStatusBar systemStatusBar] statusItemWithLength:NSSquareStatusItemLength];
-    NSImage *leaf = [NSImage imageWithSystemSymbolName:@"leaf.fill" accessibilityDescription:@"Canopy"];
-    if (leaf) {
-        leaf.template = YES;
-        self.statusItem.button.image = leaf;
-    } else {
-        self.statusItem.button.title = @"🌿";
-    }
+    NSImage *mark = canopyMark(18, YES);
+    mark.template = YES;
+    self.statusItem.button.image = mark;
+    self.statusItem.button.toolTip = @"Canopy";
     NSMenu *m = [[NSMenu alloc] init];
+    NSMenuItem *settings = [[NSMenuItem alloc] initWithTitle:@"Settings…" action:@selector(openSettings) keyEquivalent:@","];
+    settings.target = self;
+    [m addItem:settings];
     NSMenuItem *voice = [[NSMenuItem alloc] initWithTitle:@"Voice input  (⌥⇧Space)" action:@selector(startVoice) keyEquivalent:@""];
     voice.target = self;
     [m addItem:voice];
@@ -81,7 +147,7 @@ static OSStatus hotKeyHandler(EventHandlerCallRef ref, EventRef ev, void *ud) {
     hide.target = self;
     [m addItem:hide];
     [m addItem:[NSMenuItem separatorItem]];
-    NSMenuItem *q = [[NSMenuItem alloc] initWithTitle:@"Quit Canopy Bar" action:@selector(quitApp) keyEquivalent:@"q"];
+    NSMenuItem *q = [[NSMenuItem alloc] initWithTitle:@"Quit Canopy" action:@selector(quitApp) keyEquivalent:@"q"];
     q.target = self;
     [m addItem:q];
     self.statusItem.menu = m;
@@ -122,6 +188,7 @@ static OSStatus hotKeyHandler(EventHandlerCallRef ref, EventRef ev, void *ud) {
     NSString *urlStr = @"http://127.0.0.1:8795/bar";
     NSArray *args = [NSProcessInfo processInfo].arguments;
     if (args.count > 1) urlStr = args[1];
+    self.baseURL = [urlStr hasSuffix:@"/bar"] ? [urlStr substringToIndex:urlStr.length - 4] : urlStr;
     [self.web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:urlStr]]];
 }
 
@@ -148,7 +215,31 @@ static OSStatus hotKeyHandler(EventHandlerCallRef ref, EventRef ev, void *ud) {
 - (void)toggleBar {
     if (self.panel.isVisible) [self hideBar]; else [self showBar];
 }
-- (void)quitApp { [NSApp terminate:nil]; }
+- (void)openSettings {
+    NSString *url = [NSString stringWithFormat:@"%@/settings", self.baseURL ?: @"http://127.0.0.1:8796"];
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:url]];
+}
+
+- (void)quitApp {
+    // Also stop the localhost UI server, then terminate this bar process.
+    NSString *s = [NSString stringWithFormat:@"%@/api/quit", self.baseURL ?: @"http://127.0.0.1:8796"];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:s]];
+    req.HTTPMethod = @"POST";
+    req.timeoutInterval = 0.8;
+    [[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [NSApp terminate:nil]; });
+    }] resume];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [NSApp terminate:nil];
+    });
+}
+
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag {
+    [self showBar];
+    return YES;
+}
+
+- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender { return NO; }
 
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
     [webView evaluateJavaScript:@"document.getElementById('goal').focus();" completionHandler:nil];
@@ -171,6 +262,8 @@ static OSStatus hotKeyHandler(EventHandlerCallRef ref, EventRef ev, void *ud) {
         }
     } else if ([type isEqualToString:@"hide"]) {
         [self hideBar];
+    } else if ([type isEqualToString:@"quit"]) {
+        [self quitApp];
     }
 }
 @end
@@ -178,7 +271,8 @@ static OSStatus hotKeyHandler(EventHandlerCallRef ref, EventRef ev, void *ud) {
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         NSApplication *app = [NSApplication sharedApplication];
-        [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
+        [app setActivationPolicy:NSApplicationActivationPolicyRegular];
+        app.applicationIconImage = canopyMark(256, NO);
         AppDelegate *d = [AppDelegate new];
         app.delegate = d;
         [app run];

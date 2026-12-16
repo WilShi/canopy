@@ -7,73 +7,78 @@
 <style>
   * { box-sizing: border-box; }
   html, body { margin:0; padding:0; background: transparent; }
-  body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; color:#e8eef7; font-size:14px; -webkit-font-smoothing: antialiased; overflow:hidden; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; color:#17150f; font-size:14px; -webkit-font-smoothing: antialiased; overflow:hidden; }
   #root { width:560px; }
-  .card { background: rgba(10,15,26,.94); border:1px solid rgba(148,163,184,.18); border-radius:16px; box-shadow:0 12px 40px rgba(0,0,0,.55); overflow:hidden; }
-  .card.waiting { border-color: rgba(251,191,36,.55); }
-  .card.done { border-color: rgba(52,211,153,.4); }
+  .card { background: rgba(251,249,243,.97); border:1px solid rgba(23,21,15,.14); border-radius:18px; box-shadow: 0 22px 60px rgba(20,18,10,.22), 0 3px 10px rgba(20,18,10,.08); overflow:hidden; }
+  .card.waiting { border-color: rgba(190,130,30,.55); }
+  .card.done { border-color: rgba(26,143,98,.45); }
 
-  .bar { display:flex; align-items:center; gap:10px; height:56px; padding:0 12px 0 14px; }
-  .leaf { width:26px; height:26px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:15px; background:linear-gradient(135deg,#0b3b2e,#0f766e); flex:0 0 auto; }
-  #goal { flex:1; min-width:0; background:transparent; border:0; outline:none; color:#f1f5f9; font:inherit; font-size:15.5px; font-weight:500; }
-  #goal::placeholder { color:#5b6b83; }
-  #goal:disabled { color:#8ea1b8; }
-  .status { display:flex; align-items:center; gap:6px; font-size:11px; color:#8494ab; white-space:nowrap; }
-  .dot { width:7px; height:7px; border-radius:50%; background:#64748b; }
-  .status.running .dot { background:#34d399; animation:pulse 1.2s infinite; }
-  .status.waiting_confirmation .dot { background:#fbbf24; animation:pulse .9s infinite; }
-  .status.done .dot { background:#34d399; }
-  .status.failed .dot { background:#f87171; }
+  .bar { display:flex; align-items:center; gap:9px; height:56px; padding:0 10px 0 12px; }
+  .leaf { width:28px; height:28px; border-radius:8px; display:flex; align-items:center; justify-content:center; flex:0 0 auto; box-shadow:0 4px 12px rgba(20,18,10,.22); }
+  .leaf svg { width:28px; height:28px; display:block; border-radius:8px; }
+  .iconbtn svg { width:15px; height:15px; display:block; }
+  #goal { flex:1; min-width:0; background:transparent; border:0; outline:none; color:#1a1813; font:inherit; font-size:15.5px; font-weight:500; }
+  #goal::placeholder { color:#9a9488; }
+  #goal:disabled { color:#a9a396; }
+  .status { display:flex; align-items:center; gap:6px; font-size:11.5px; color:#807a6e; white-space:nowrap; }
+  .dot { width:7px; height:7px; border-radius:50%; background:#c8c2b6; }
+  .status.running .dot { background:#2e7cf6; animation:pulse 1.2s infinite; }
+  .status.waiting_confirmation .dot { background:#d49a1e; animation:pulse .9s infinite; }
+  .status.done .dot { background:#1a8f62; }
+  .status.failed .dot { background:#c94d4d; }
   @keyframes pulse { 50% { opacity:.35; } }
-  .iconbtn { border:0; background:transparent; color:#7d8ea6; font-size:13px; cursor:pointer; padding:4px 6px; border-radius:6px; }
-  .iconbtn:hover { background:rgba(148,163,184,.12); color:#cbd5e1; }
-  .runbtn { background:#34d399; border:0; border-radius:7px; color:#04281c; width:30px; height:30px; font-size:15px; cursor:pointer; flex:0 0 auto; }
-  .runbtn:disabled { opacity:.3; }
-  .stopbtn { background:rgba(248,113,113,.16); border:1px solid rgba(248,113,113,.4); color:#fca5a5; border-radius:7px; width:30px; height:30px; cursor:pointer; flex:0 0 auto; }
+  .iconbtn { border:0; background:transparent; color:#8a8478; font-size:13px; cursor:pointer; padding:4px 6px; border-radius:7px; display:inline-flex; align-items:center; justify-content:center; }
+  .iconbtn:hover { background:rgba(23,21,15,.07); color:#17150f; }
+  .runbtn { background:#17150f; border:0; border-radius:999px; color:#fbf9f3; height:30px; padding:0 14px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; flex:0 0 auto; letter-spacing:.01em; }
+  .runbtn:hover { background:#2f2c22; }
+  .runbtn:disabled { opacity:.25; }
+  .stopbtn { background:#f7e9e6; border:1px solid rgba(180,60,50,.35); color:#a43d2f; border-radius:999px; height:30px; padding:0 12px; font:inherit; font-size:12px; font-weight:600; cursor:pointer; flex:0 0 auto; }
   .hidden { display:none !important; }
 
-  .sub { display:flex; align-items:center; gap:8px; padding:0 14px 10px; color:#8ea1b8; font-size:11.5px; }
-  .sub .step { color:#7dd3fc; font-weight:700; font-size:10.5px; letter-spacing:.08em; white-space:nowrap; }
+  .sub { display:flex; align-items:center; gap:8px; padding:0 14px 10px; color:#7d776c; font-size:11.5px; }
+  .sub .step { color:#2f6fd0; font-weight:700; font-size:10.5px; letter-spacing:.08em; white-space:nowrap; }
   .sub .txt { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
-  .sub.ok .txt { color:#a7f3d0; }
-  .sub.err .txt { color:#fecaca; }
+  .sub.ok .txt { color:#1a7a57; }
+  .sub.err .txt { color:#b24034; }
 
-  .confirm { border-top:1px solid rgba(251,191,36,.25); background:rgba(60,42,10,.55); padding:10px 14px 12px; }
+  .confirm { border-top:1px solid rgba(190,130,30,.3); background:#faf3e2; padding:10px 14px 12px; }
   .confirm .line { display:flex; align-items:center; gap:8px; }
-  .confirm .badge { color:#fbbf24; font-size:10.5px; font-weight:700; letter-spacing:.1em; white-space:nowrap; }
-  .confirm .risk { font-family:"SF Mono", Menlo, monospace; font-size:9.5px; text-transform:uppercase; padding:1px 6px; border-radius:4px; background:rgba(251,191,36,.16); color:#fcd34d; white-space:nowrap; }
-  .confirm .cmd { flex:1; font-family:"SF Mono", Menlo, monospace; font-size:13px; color:#fff7d6; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .confirm .badge { color:#96620e; font-size:10.5px; font-weight:700; letter-spacing:.1em; white-space:nowrap; }
+  .confirm .risk { font-family:"SF Mono", Menlo, monospace; font-size:9.5px; text-transform:uppercase; padding:1px 6px; border-radius:4px; background:#f0e2bd; color:#7d5510; white-space:nowrap; }
+  .confirm .cmd { flex:1; font-family:"SF Mono", Menlo, monospace; font-size:13px; color:#2c2413; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .confirm .btns { display:flex; gap:6px; }
-  .confirm .reason { color:#b8a577; font-size:11px; margin-top:4px; }
-  .btn { font:inherit; cursor:pointer; border-radius:7px; font-size:12.5px; padding:5px 12px; }
-  .btn.deny { background:transparent; border:1px solid rgba(148,163,184,.3); color:#cbd5e1; }
-  .btn.approve { background:#34d399; border:0; color:#04281c; font-weight:700; }
+  .confirm .reason { color:#8a7a55; font-size:11px; margin-top:4px; }
+  .btn { font:inherit; cursor:pointer; border-radius:999px; font-size:12.5px; padding:5px 13px; }
+  .btn.deny { background:transparent; border:1px solid rgba(23,21,15,.22); color:#3a372f; }
+  .btn.approve { background:#17150f; border:0; color:#fbf9f3; font-weight:600; }
 
-  .panel { border-top:1px solid rgba(148,163,184,.12); padding:10px 12px 12px; display:flex; gap:10px; }
-  .shot { flex:0 0 210px; border-radius:8px; overflow:hidden; border:1px solid rgba(148,163,184,.15); background:#060a12; aspect-ratio:1440 / 936; }
+  .panel { border-top:1px solid rgba(23,21,15,.1); padding:10px 12px 12px; display:flex; gap:10px; background:#f6f3ea; }
+  .shot { flex:0 0 210px; border-radius:10px; overflow:hidden; border:1px solid rgba(23,21,15,.14); background:#e9e4d9; aspect-ratio:1440 / 936; }
   .shot img { width:100%; height:100%; object-fit:cover; display:block; }
-  .feed { flex:1; min-width:0; max-height:142px; overflow-y:auto; font-size:11.5px; color:#8ea1b8; }
+  .feed { flex:1; min-width:0; max-height:142px; overflow-y:auto; font-size:11.5px; color:#6f695d; }
   .feed .row { padding:1px 0; display:flex; gap:6px; align-items:baseline; }
-  .feed .row .k { color:#34d399; }
-  .feed .row.err .k { color:#f87171; }
-  .feed .cmdline { font-family:"SF Mono", Menlo, monospace; color:#dbeafe; }
-  .feed .steprow { color:#7dd3fc; font-size:10px; letter-spacing:.09em; font-weight:700; margin-top:6px; }
-  .feed .ver { color:#a7f3d0; }
-  .feed .verr { color:#fecaca; }
-  .feed .empty { color:#64748b; padding:6px 0; }
+  .feed .row .k { color:#1a7a57; }
+  .feed .row.err .k { color:#b24034; }
+  .feed .cmdline { font-family:"SF Mono", Menlo, monospace; color:#2a2820; }
+  .feed .steprow { color:#2f6fd0; font-size:10px; letter-spacing:.09em; font-weight:700; margin-top:6px; }
+  .feed .ver { color:#1a7a57; }
+  .feed .verr { color:#b24034; }
+  .feed .empty { color:#9a9488; padding:6px 0; }
 </style>
 </head>
 <body>
 <div id="root">
   <div class="card" id="card">
     <form class="bar" id="form" autocomplete="off">
-      <div class="leaf">🌿</div>
+      <div class="leaf" title="Canopy"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18" fill="#17150f"/><path d="M14 40c0-14 10-25 18-25s18 11 18 25" fill="none" stroke="#fbf9f3" stroke-width="5.2" stroke-linecap="round"/><path d="M22 47c0-9 5-15 10-15s10 6 10 15" fill="none" stroke="#fbf9f3" stroke-width="5.2" stroke-linecap="round" opacity=".86"/><circle cx="32" cy="52" r="4" fill="#56a8ff"/></svg></div>
       <input id="goal" placeholder="Ask Canopy to do something…" autocomplete="off" spellcheck="false">
       <div class="status" id="status"><span class="dot"></span><span id="statusText">Ready</span></div>
-      <button type="button" class="iconbtn" id="micBtn" title="Voice input (⌥⇧Space)">🎤</button>
+      <button type="button" class="iconbtn" id="settingsBtn" title="Settings — opens in your browser"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><circle cx="15" cy="8" r="2.4" fill="currentColor" stroke="none"/><line x1="4" y1="16" x2="20" y2="16"/><circle cx="9" cy="16" r="2.4" fill="currentColor" stroke="none"/></svg></button>
+      <button type="button" class="iconbtn" id="quitBtn" title="Quit Canopy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></button>
+      <button type="button" class="iconbtn" id="micBtn" title="Voice input (⌥⇧Space)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><line x1="12" y1="17.5" x2="12" y2="21"/><line x1="8.5" y1="21" x2="15.5" y2="21"/></svg></button>
       <button type="button" class="iconbtn hidden" id="watchBtn" title="Show details">▾</button>
       <button type="button" class="stopbtn hidden" id="stopBtn" title="Stop">■</button>
-      <button type="submit" class="runbtn" id="runBtn" title="Run (Enter)">↵</button>
+      <button type="submit" class="runbtn" id="runBtn" title="Run (Enter)">Run</button>
     </form>
     <div id="sub" class="sub hidden"><span class="step" id="subStep"></span><span class="txt" id="subText"></span></div>
     <div id="confirm" class="confirm hidden">
@@ -101,6 +106,7 @@ var S = null;
 var showPanel = false;
 var voiceBusy = false;
 var voiceError = '';
+var stateFails = 0;
 var lastShotRev = -1;
 var prevStatus = '';
 var lastRenderKey = '';
@@ -256,9 +262,16 @@ async function refresh() {
       lastRenderKey = '';
       setTimeout(function () { $('goal').focus(); }, 40);
     }
+    stateFails = 0;
     prevStatus = st;
     render();
-  } catch (e) { /* server gone; leave last frame */ }
+  } catch (e) {
+    /* server gone; leave the last frame, then quit after ~5 s of silence */
+    stateFails++;
+    if (stateFails === 12 && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.canopy) {
+      window.webkit.messageHandlers.canopy.postMessage({ type: 'quit' });
+    }
+  }
 }
 
 async function startRun() {
@@ -308,8 +321,23 @@ async function startVoice() {
 }
 window.canopyVoice = startVoice;
 
+async function openSettings() {
+  try { await fetch('/api/open-settings', { method: 'POST' }); } catch (e) {}
+}
+
+async function quitCanopy() {
+  try { await fetch('/api/quit', { method: 'POST' }); } catch (e) {}
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.canopy) {
+    window.webkit.messageHandlers.canopy.postMessage({ type: 'quit' });
+  }
+}
+window.canopySettings = openSettings;
+window.canopyQuit = quitCanopy;
+
 document.addEventListener('DOMContentLoaded', function () {
   $('micBtn').addEventListener('click', startVoice);
+  $('settingsBtn').addEventListener('click', openSettings);
+  $('quitBtn').addEventListener('click', quitCanopy);
   $('form').addEventListener('submit', function (ev) { ev.preventDefault(); startRun(); });
   $('stopBtn').addEventListener('click', stopTask);
   $('approveBtn').addEventListener('click', function () { answer(true); });

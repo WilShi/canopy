@@ -41,7 +41,8 @@ window chrome. It sits at the bottom centre of the screen, stays out of your way
 | Stop a running task | **■**, or `Esc` |
 | Answer a confirmation | **Approve** / **Deny**, `⌘↵` / `Esc` |
 | Watch what it is doing | the **▾** button unfolds a 210 pt screenshot + the event feed inside the bar |
-| Quit the bar | 🌿 menu → *Quit Canopy Bar* (the server stays until you Ctrl-C it) |
+| Quit Canopy | **⏻** in the bar, **⌘Q**, or the Dock icon menu → *Quit Canopy* — stops the bar **and** the UI server |
+| Settings | **⚙** in the bar (opens `/settings` in your browser) or the Dock menu → *Settings…* (⌘,) |
 | Policy | the flag you started with: `canopy ui --policy review\|auto\|dry_run` (default `review`) |
 
 The bar is a borderless, always-on-top `NSPanel` hosting a `WKWebView` on `/bar`; it grows
@@ -142,3 +143,22 @@ The dashboard polls `/api/state` every 450 ms; the bar every 400 ms.
 - Chrome is used for the dashboard app window when present; otherwise the default browser opens.
 - The bar and the server are separate processes: quitting the bar leaves `canopy ui` running
   (Ctrl-C in its terminal stops both).
+
+
+## Settings page
+
+`/settings` is a self-contained warm-paper page served by the same localhost server (it can open as a chromeless Chrome app window). The ⚙ button in the
+bar (or the Settings link on the dashboard) opens it in your browser. Fields cover the model and
+provider presets, voice/ASR, policy and step budget, accessibility tree, decision model, and
+privacy / app notes. `Save changes` posts to `POST /api/config`; the server patches
+`config.toml` and the in-memory config (no restart, takes effect on the next task). API keys are
+never sent back to the page — only a "set / not set" flag — and environment-sourced keys are not
+copied into the file when other fields are saved.
+
+## Dock icon and menus
+
+`canopy-bar` runs as a regular (Dock-visible) app with a gradient Canopy icon. Its app menu has
+Settings… (⌘,), Show Bar, Hide Bar and Quit Canopy (⌘Q); clicking the Dock icon reopens the bar.
+The NSStatusItem menu-bar item still exists (template icon), but macOS hides menu-bar extras when
+the bar is full, so the Dock icon, ⚙ / ⏻ buttons and ⌃⌥Space are the dependable entry points. If the
+UI server disappears, the bar quits itself after ~5 s.

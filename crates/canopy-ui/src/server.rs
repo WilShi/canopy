@@ -17,6 +17,7 @@ use tiny_http::{Header, Method, Request, Response, Server};
 
 const INDEX: &str = include_str!("../assets/index.html");
 const BAR: &str = include_str!("../assets/bar.html");
+const SETTINGS: &str = include_str!("../assets/settings.html");
 
 type Bodies = (u16, &'static str, Vec<u8>);
 
@@ -34,6 +35,7 @@ pub fn serve(
         .to_ip()
         .map(|a| a.port())
         .unwrap_or(port);
+    state.set_port(actual);
     on_ready(actual);
     for request in server.incoming_requests() {
         // One thread per request: a blocking /api/voice (8 s of recording) must
@@ -52,6 +54,16 @@ fn handle(state: &Arc<UiState>, mut request: Request) {
         match path.as_str() {
             "/" | "/index.html" => (200, "text/html; charset=utf-8", INDEX.as_bytes().to_vec()),
             "/bar" => (200, "text/html; charset=utf-8", BAR.as_bytes().to_vec()),
+            "/settings" => (
+                200,
+                "text/html; charset=utf-8",
+                SETTINGS.as_bytes().to_vec(),
+            ),
+            "/api/config" => (
+                200,
+                "application/json",
+                state.config_json().to_string().into_bytes(),
+            ),
             "/api/state" => (
                 200,
                 "application/json",
@@ -69,11 +81,33 @@ fn handle(state: &Arc<UiState>, mut request: Request) {
                 state.stop();
                 json_body(json!({ "ok": true }))
             }
+            "/api/config" => match serde_json::from_str::<Value>(&body) {
+                Ok(patch) => match state.update_config(&patch) {
+                    Ok(cfg) => json_body(json!({ "ok": true, "config": cfg })),
+                    Err(e) => err_body(400, &e),
+                },
+                Err(e) => err_body(400, &format!("invalid JSON: {e}")),
+            },
+            "/api/open-settings" => {
+                let url = format!("http://127.0.0.1:{}/settings", state.port());
+                if open_settings_window(&url) {
+                    json_body(json!({ "ok": true, "url": url }))
+                } else {
+                    err_body(500, "could not open a browser")
+                }
+            }
+            "/api/quit" => {
+                std::thread::spawn(|| {
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                    std::process::exit(0);
+                });
+                json_body(json!({ "ok": true }))
+            }
             "/api/voice" => match state.voice_once() {
                 Ok(text) => json_body(json!({
                     "ok": true,
                     "text": text,
-                    "auto_send": state.cfg.voice.auto_send,
+                    "auto_send": state.cfg().voice.auto_send,
                 })),
                 Err(e) => json_body(json!({ "ok": false, "error": e })),
             },
@@ -164,4 +198,57 @@ fn handle_confirm(state: &Arc<UiState>, body: &str) -> Bodies {
         Ok(()) => json_body(json!({ "ok": true })),
         Err(e) => err_body(400, &e),
     }
+}
+
+/// Open the settings page as a standalone app-like Chrome window (macOS), or in
+/// the default browser when Chrome is not installed.
+fn open_settings_window(url: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+        if std::path::Path::new(chrome).exists() {
+            let profile = canopy_core::config::Config::config_path()
+                .parent()
+                .map(|p| p.join("ui-settings-profile"))
+                .unwrap_or_else(|| std::env::temp_dir().join("canopy-settings-profile"));
+            if let Ok(child) = std::process::Command::new(chrome)
+                .arg(format!("--app={url}"))
+                .arg(format!("--user-data-dir={}", profile.display()))
+                .args([
+                    "--window-size=1180,1000",
+                    "--no-first-run",
+                    "--no-default-browser-check",
+                ])
+                .spawn()
+            {
+                let pid = child.id().to_string();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(1500));
+                    let js = format!(
+                        "ObjC.import('AppKit'); var a=$.NSRunningApplication.runningApplicationWithProcessIdentifier({pid}); if (a) a.activateWithOptions(2);"
+                    );
+                    let _ = std::process::Command::new("osascript")
+                        .args(["-l", "JavaScript", "-e", &js])
+                        .output();
+                });
+                return true;
+            }
+        }
+    }
+    open_in_browser(url)
+}
+
+/// Open a URL in the user's default browser (for the settings page).
+fn open_in_browser(url: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    let child = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(target_os = "linux")]
+    let child = std::process::Command::new("xdg-open").arg(url).spawn();
+    #[cfg(target_os = "windows")]
+    let child = std::process::Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .spawn();
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    let child: std::io::Result<std::process::Child> = Err(std::io::Error::other("unsupported OS"));
+    child.is_ok()
 }

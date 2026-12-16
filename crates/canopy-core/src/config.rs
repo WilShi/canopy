@@ -301,6 +301,14 @@ impl Config {
         }
     }
 
+    /// Read the config file at `path` without applying environment overrides.
+    pub fn load_file(path: &std::path::Path) -> Self {
+        match std::fs::read_to_string(path) {
+            Ok(raw) => toml::from_str::<Config>(&raw).unwrap_or_default(),
+            Err(_) => Config::default(),
+        }
+    }
+
     pub fn save_to(&self, path: &PathBuf) -> anyhow::Result<()> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
