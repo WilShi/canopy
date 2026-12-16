@@ -43,6 +43,7 @@ Available commands:
 Rules:
 - Coordinates are pixels in the {image_width}x{image_height} screenshot attached to this message, origin top-left.
 - Each line is executed the moment you finish writing it. Look at the screen first; never guess a coordinate.
+- If the prompt has ACCESSIBILITY ELEMENTS: they are live macOS UI elements with a name and a centre coordinate (@x,y). Use that centre for click. The screenshot stays the ground truth if they disagree.
 - If the target is not visible, scroll, wait, or open the app first, then stop and let the next screenshot come back.
 - Prefer 1-3 command lines per reply; use up to 8 only when the whole sequence is predictable, then stop. A new screenshot is sent after your reply.
 - When the goal is complete, reply with exactly one line: done <summary> (a short sentence, at most ~15 words).
@@ -75,7 +76,9 @@ pub fn step_text(
     }
     if let Some(screen) = screen {
         if !screen.trim().is_empty() {
-            s.push_str(&format!("ACCESSIBILITY SUMMARY:\n{screen}\n"));
+            s.push_str(&format!(
+                "ACCESSIBILITY ELEMENTS (role, name, centre @x,y — use the centre to click):\n{screen}\n"
+            ));
         }
     }
     s.push_str("What is the next command?");
@@ -372,5 +375,114 @@ mod tests {
         assert_eq!(msgs.len(), 3);
         assert_eq!(msgs.last().unwrap().role, "user");
         assert!(msgs.last().unwrap().content.is_array());
+    }
+}
+
+/// The per-app note for this app, if one of the configured app-name substrings
+/// matches the frontmost app.
+pub fn note_for_app<'a>(cfg: &'a crate::config::Config, app: &str) -> Option<&'a str> {
+    let app_l = app.to_ascii_lowercase();
+    cfg.app_notes
+        .iter()
+        .find(|(k, _)| app_l.contains(&k.to_ascii_lowercase()))
+        .map(|(_, v)| v.as_str())
+}
+
+/// True when the frontmost app matches one of the private apps.
+pub fn is_private_app(cfg: &crate::config::Config, app: &str) -> bool {
+    let app_l = app.to_ascii_lowercase();
+    cfg.private_apps
+        .iter()
+        .any(|p| !p.trim().is_empty() && app_l.contains(&p.trim().to_ascii_lowercase()))
+}
+
+#[cfg(test)]
+mod privacy_tests {
+    use super::*;
+    use crate::config::Config;
+
+    #[test]
+    fn app_notes_and_private_apps_match_substrings() {
+        let mut cfg = Config::default();
+        cfg.app_notes
+            .insert("Chrome".into(), "Use the search box first.".into());
+        assert_eq!(
+            note_for_app(&cfg, "Google Chrome"),
+            Some("Use the search box first.")
+        );
+        assert_eq!(note_for_app(&cfg, "Notes"), None);
+        cfg.private_apps.push("1Password".into());
+        assert!(is_private_app(&cfg, "1Password 8"));
+        assert!(!is_private_app(&cfg, "Notes"));
+    }
+}
+
+/// System prompt for the optional decision model (`decider.enabled`).
+pub const DECIDER_SYSTEM: &str = "You are the decision model for a computer-use agent. You look at the current screenshot and decide, in one line, whether the user's goal is already complete. Reply exactly: DONE <one short sentence> if the goal is visibly complete, or CONTINUE <one short reason> if work remains. Judge only what is visible; do not guess.";
+
+/// Messages for a decider call: goal, last plan, last results, current screen.
+pub fn decider_messages(
+    goal: &str,
+    last_plan: &str,
+    results: &[String],
+    obs: &Observation,
+    detail: Option<&str>,
+) -> Vec<Message> {
+    let mut msgs = Vec::new();
+    let text = format!(
+        "GOAL: {goal}\nLAST PLAN:\n{}\nRESULTS: {}\nLook at the screenshot: is the goal complete? Reply DONE <summary> or CONTINUE <reason>.",
+        last_plan.trim(),
+        if results.is_empty() {
+            "(none)".to_string()
+        } else {
+            results.join(" | ")
+        }
+    );
+    match &obs.screenshot_data_url {
+        Some(img) => msgs.push(Message::text_and_images_detail(
+            text,
+            std::slice::from_ref(img),
+            detail,
+        )),
+        None => msgs.push(Message::text("user", text)),
+    }
+    msgs
+}
+
+/// Parse a decider reply: Some(summary) means DONE, None means keep planning.
+pub fn parse_decider_reply(reply: &str) -> Option<String> {
+    let t = reply.trim();
+    if !t.to_ascii_uppercase().starts_with("DONE") {
+        return None;
+    }
+    let rest = t[4..]
+        .trim_matches(|c: char| c == ':' || c == '-' || c == ' ' || c == '\u{2014}')
+        .trim();
+    Some(if rest.is_empty() {
+        "goal reached".to_string()
+    } else {
+        rest.to_string()
+    })
+}
+
+#[cfg(test)]
+mod decider_tests {
+    use super::*;
+
+    #[test]
+    fn decider_replies_parse() {
+        assert_eq!(
+            parse_decider_reply("DONE The file is saved.").as_deref(),
+            Some("The file is saved.")
+        );
+        assert_eq!(
+            parse_decider_reply("done: all set"),
+            Some("all set".to_string())
+        );
+        assert_eq!(
+            parse_decider_reply("DONE"),
+            Some("goal reached".to_string())
+        );
+        assert_eq!(parse_decider_reply("CONTINUE still loading"), None);
     }
 }

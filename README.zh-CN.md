@@ -31,6 +31,8 @@
 >
 > **0.2.2 新增** —— 一堆可调的延迟/成本开关：`model.thinking`（默认 `low`）、`screenshot_width`（默认 1024）、`model.max_tokens` 512、self-knowledge 只在相关时注入、更紧的输出约束、更多 fast path；完整[配置参考](docs/configuration.md)。
 >
+> **0.5.0 新增** —— **辅助功能元素树**（`--ax`：role、label、中心坐标，模型可直接点中心）、可选的**决策模型**（`--decider`：每轮后用一个便宜模型判断“目标完成了吗”）、**按 App 的 notes**（`app_notes`）和 **private apps 护栏**（`private_apps`）。62 个测试。
+>
 > **0.4.0 新增** —— Linux (X11) 和 Windows 平台后端（实验性，已做编译检查）；`canopy setup` / `canopy providers` 预设（OpenAI、DashScope、OpenRouter、Ollama、LM Studio、vLLM）；本地模型文档。
 >
 > **0.3.0 新增** —— **语音输入**：浮条的 🎤 按钮（或 ⌥⇧Space）录一段 → 你配置的语音识别模型转写（Whisper 兼容 `/audio/transcriptions`，或 Qwen3-ASR-Flash 的 `input_audio`）→ 文字填进目标框。见[语音输入](#语音输入) 和 [与 Freefall 的对比](docs/comparison.md)。
@@ -218,7 +220,7 @@ export CANOPY_BASE_URL=https://api.openai.com/v1  # 或 DashScope / OpenRouter /
 | `canopy demo` | 离线脚本演示（不联网、不碰屏幕） |
 
 全局参数：`--model`、`--base-url`、`--policy dry_run|review|auto`、`--max-steps N`、
-`--thinking auto|off|low|high|xhigh`、`--screenshot-width N`、`--ax`（附带简要辅助功能摘要）、`--config PATH`。
+`--thinking auto|off|low|high|xhigh`、`--screenshot-width N`、`--ax`（辅助功能元素树）、`--decider`（决策模型）、`--config PATH`。
 
 `canopy run --show-stream` 会打印每一行计划、闸门判定和每次观察 —— 就是上面那张截图的样子。
 
@@ -418,7 +420,7 @@ python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
 - **没有连续视频和实时音频**。公开模型 API 给不了这条通道；每轮一张截图是诚实的上限。
 - **界面是一条小浮条**（AppKit 面板 + WKWebView）加可选 dashboard，还不是完整 macOS App：暂时没有窗口外的点击标注/overlay。
 - **语音输入**（0.3.0）：浮条 🎤 或 ⌥⇧Space 录一段 → 可配置的 ASR 模型转写 → 填进目标框；`canopy talk` 是终端循环。需要 `ffmpeg` + 麦克风权限。还不支持流式增量转写 / 本地模型一键下载（可以自己跑 whisper.cpp server 然后把 `voice.base_url` 指过去）。
-- **辅助功能摘要很浅**（窗口标题），默认关闭（`--ax`）。
+- **辅助功能元素树是可选开启**（`--ax` / `CANOPY_AX=1`）：macOS AX 遍历对原生/Electron App 最多返回 30 个元素（role、label、中心坐标）；Chrome 网页内容要打开 Chrome 的 accessibility mode（chrome://accessibility）才会出现，而且遍历较慢（每次 ~2.5 秒）。
 - 还没有全局热键：取消是在步与步之间检查的。
 - **模型选择很重要** —— 见上面 qwen3-vl-plus 的说明。
 
@@ -427,12 +429,14 @@ python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
 - [x] 浮条语音输入 + 可配置 ASR（whisper 兼容 / Qwen3-ASR-Flash）
 - [ ] 流式增量转写、本地 STT 模型下载
 - [ ] 全局热键停止 / 鼠标一动就暂停
-- [ ] 把可选的辅助功能树片段（候选元素）放进提示词
-- [ ] 小决策模型做快速 yes/no（Freefall / localdive 的做法）
+- [x] 带中心坐标的辅助功能元素树（`--ax`）
+- [x] 决策模型（“目标完成了吗？”）—— `--decider` / `decider.enabled`
+- [x] 按 App 的 notes（`app_notes`）、private apps 护栏（`private_apps`）
+- [x] Linux X11 + Windows 后端（0.4.0，实验性）
 - [ ] 迷你悬浮 companion / guide 模式
-- [ ] private mode、按 App 的 notes、密码框排除
+- [ ] 指针打断：鼠标一动就暂停
+- [ ] 密码框排除、onboarding / 设置 UI、benchmark
 - [ ] 连续的变化门控屏幕流
-- [ ] Linux X11 平台（trait 已经留好了）
 
 对应 Freefall 的差距分析见 [docs/comparison.md](docs/comparison.md)。
 

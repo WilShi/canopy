@@ -22,12 +22,17 @@ canopy config          # print the effective config (API key redacted)
 | `history_steps` | `6` | how many previous rounds stay in the prompt (text only) |
 | `screenshot_width` | `1024` | width (px) of the screenshot sent to the model; height follows the display aspect ratio. 1024×666 on a 1470×956 display |
 | `model.detail` | `"low"` | vision detail hint passed to `image_url` (low / high / auto) |
-| `ax_summary` | `false` | add a short accessibility summary (`App — window title`) to every look |
+| `ax_summary` | `false` | send the accessibility element tree (role, label, centre) with every look — see [Accessibility](#accessibility-ax-element-tree) |
 | `no_fast_path` | `false` | disable the local intent router (always call the model) |
 | `show_stream` | `false` | print the model's raw plan lines (same as `run --show-stream`) |
 | `extra_risky_phrases` | `[]` | extra substrings in typed text that should trigger a confirmation |
 | `dangerous_keys` | `[]` | extra key combos treated as dangerous |
 | `self_knowledge` | `"auto"` | inject the "About Canopy" block: `auto` (only when the goal is about Canopy), `always`, `never` |
+| `app_notes` | `{}` | per-app notes appended to the planner prompt: app-name substring → text |
+| `private_apps` | `[]` | app-name substrings where Canopy refuses to look or act |
+| `decider.enabled` | `false` | cheap judge model: after actions, ask whether the goal is DONE |
+| `decider.model` / `base_url` / `api_key` | `""` | empty = reuse the planner model / endpoint / key |
+| `decider.max_tokens` | `32` | reply budget for the judge |
 
 ## [model]
 
@@ -89,6 +94,10 @@ All of these override the config file; CLI flags override them.
 | `CANOPY_TIMEOUT_SECS` | `model.timeout_secs` |
 | `CANOPY_HISTORY_STEPS` | `history_steps` |
 | `CANOPY_SELF_KNOWLEDGE` | `self_knowledge` |
+| `CANOPY_AX` | `ax_summary` (1/true to enable, 0 to disable) |
+| `CANOPY_PRIVATE_APPS` | `private_apps` (comma-separated app names) |
+| `CANOPY_DECIDER_ENABLED` | `decider.enabled` |
+| `CANOPY_DECIDER_MODEL` | `decider.model` |
 | `CANOPY_BAR_BIN` | path to the `canopy-bar` helper for `canopy ui` |
 
 ## CLI flags (global)
@@ -102,6 +111,7 @@ All of these override the config file; CLI flags override them.
 | `--thinking MODE` | `model.thinking` (auto / off / low / high / xhigh) |
 | `--screenshot-width N` | `screenshot_width` |
 | `--ax` | `ax_summary = true` |
+| `--decider` | `decider.enabled = true` |
 | `--config PATH` | config file path |
 
 ## Recipes
@@ -219,3 +229,52 @@ Local setups need no API key; pick a vision-capable model in Ollama / LM Studio 
 macOS is the tested backend. Linux (X11: `xdotool`, `scrot`/`import`/`gnome-screenshot`/`grim`,
 `xdg-open`, `spd-say`) and Windows (PowerShell screenshots; user32 input) are compile-checked in CI
 but experimental. The floating bar UI is macOS-only; on Linux/Windows use the CLI / MCP server.
+
+
+## Accessibility (AX) element tree
+
+`--ax` (or `ax_summary = true` / `CANOPY_AX=1`) sends a bounded element list with each look:
+
+```
+WINDOW: Canopy Sandbox
+[1] AXWindow "Canopy Sandbox" @ 735,467
+[3] AXButton "关闭按钮" @ 14,52
+[8] AXStaticText "Canopy Sandbox" @ 735,51
+```
+
+The numbers are just labels; the `@x,y` centre is what you click. The walk takes the largest window,
+goes 3 levels deep and lists at most 30 elements (role + name/title/description + centre).
+Native AppKit / Electron apps expose good trees; Chrome's page content appears only when Chrome's
+accessibility mode is on (chrome://accessibility) and the walk is slow there (~2.5 s per look).
+If Accessibility permission is missing, the list is simply empty. Off by default because of that
+latency.
+
+## [decider] — optional decision model
+
+After a round of actions a cheap judge looks at the new screenshot and answers `DONE <summary>`
+or `CONTINUE <reason>` (it cannot act). Off by default — one extra call per step.
+
+```toml
+[decider]
+enabled = true
+# model / base_url / api_key: empty = reuse the planner model
+max_tokens = 32
+```
+
+```bash
+canopy --decider run "…"           # or CANOPY_DECIDER_ENABLED=1
+```
+
+## App notes and private apps
+
+```toml
+[app_notes]
+"Chrome" = "Always use the address bar for URLs; this log-in is a test account."
+"Notes"  = "One note called Inbox is the scratchpad."
+
+private_apps = ["1Password", "Keychain Access"]
+```
+
+`app_notes` adds the text to the system prompt only while that app is frontmost.
+`private_apps` stops the task with a clear `fail` *before* the screenshot is sent to the model.
+Env: `CANOPY_PRIVATE_APPS="1Password,Keychain Access"`.

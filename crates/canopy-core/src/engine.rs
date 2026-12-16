@@ -11,7 +11,8 @@ use crate::event::*;
 use crate::intent::IntentRouter;
 use crate::llm::{Client, Message};
 use crate::planner::{
-    build_messages, self_knowledge, system_prompt, wants_self_knowledge, HistoryStep, LineBuffer,
+    build_messages, decider_messages, is_private_app, note_for_app, parse_decider_reply,
+    self_knowledge, system_prompt, wants_self_knowledge, HistoryStep, LineBuffer, DECIDER_SYSTEM,
 };
 use crate::platform::{Observation, Platform};
 use crate::policy::{Gate, PolicyMode};
@@ -182,6 +183,25 @@ impl<'a> Engine<'a> {
                 });
             }
 
+            if let Some(app) = obs.frontmost_app.as_deref() {
+                if is_private_app(self.cfg, app) {
+                    let reason = format!(
+                        "private app: {app} is in private_apps — stopped before calling the model"
+                    );
+                    self.emit(Event::Fail {
+                        reason: reason.clone(),
+                        steps: step,
+                    });
+                    return Ok(TaskReport {
+                        ok: false,
+                        summary: reason,
+                        steps: step,
+                        executed: executed_total,
+                        via: "model".into(),
+                    });
+                }
+            }
+
             step += 1;
             self.emit(Event::Step {
                 index: step,
@@ -194,11 +214,16 @@ impl<'a> Engine<'a> {
                 "never" | "off" | "false" => false,
                 _ => wants_self_knowledge(goal),
             };
-            let system = if with_self {
+            let mut system = if with_self {
                 format!("{}\n\n{}", base_system, self_knowledge(self.cfg))
             } else {
                 base_system
             };
+            if let Some(app) = obs.frontmost_app.as_deref() {
+                if let Some(note) = note_for_app(self.cfg, app) {
+                    system.push_str(&format!("\n\nAPP NOTE for {app}: {note}"));
+                }
+            }
             let detail = if self.cfg.model.detail.is_empty() {
                 None
             } else {
@@ -321,6 +346,24 @@ impl<'a> Engine<'a> {
                 app: next.frontmost_app.clone(),
                 changed,
             });
+            if self.cfg.decider.enabled && !step_results.is_empty() {
+                if let Some(summary) = self.ask_decider(goal, &plan_text, &step_results, &next) {
+                    self.emit(Event::Note {
+                        text: format!("decider: DONE — {summary}"),
+                    });
+                    self.emit(Event::Done {
+                        summary: summary.clone(),
+                        steps: step,
+                    });
+                    return Ok(TaskReport {
+                        ok: true,
+                        summary,
+                        steps: step,
+                        executed: executed_total,
+                        via: "decider".into(),
+                    });
+                }
+            }
             history.push(HistoryStep {
                 plan: plan_text.trim().to_string(),
                 results: step_results.clone(),
@@ -348,6 +391,52 @@ impl<'a> Engine<'a> {
             executed: executed_total,
             via: "model".into(),
         })
+    }
+
+    /// Ask the optional cheap decision model whether the goal is complete now.
+    /// Errors are ignored (the normal planner loop just continues).
+    fn ask_decider(
+        &self,
+        goal: &str,
+        plan: &str,
+        results: &[String],
+        obs: &Observation,
+    ) -> Option<String> {
+        let d = &self.cfg.decider;
+        let base = if d.base_url.trim().is_empty() {
+            &self.cfg.model.base_url
+        } else {
+            &d.base_url
+        };
+        let key = if d.api_key.trim().is_empty() {
+            &self.cfg.model.api_key
+        } else {
+            &d.api_key
+        };
+        let model = if d.model.trim().is_empty() {
+            &self.cfg.model.model
+        } else {
+            &d.model
+        };
+        let client = Client::new(base, key, model)
+            .with_timeout(self.cfg.model.timeout_secs.clamp(5, 30))
+            .with_limits(d.max_tokens.max(16), Some(0.0))
+            .with_thinking("off");
+        let detail = if self.cfg.model.detail.is_empty() {
+            None
+        } else {
+            Some(self.cfg.model.detail.as_str())
+        };
+        let msgs = decider_messages(goal, plan, results, obs, detail);
+        match client.complete(DECIDER_SYSTEM, &msgs) {
+            Ok(reply) => parse_decider_reply(&reply),
+            Err(e) => {
+                self.emit(Event::Note {
+                    text: format!("decider failed (ignored): {}", shorten(&e.to_string(), 120)),
+                });
+                None
+            }
+        }
     }
 
     fn observe(&self, max_width: u32, changed: bool) -> Result<Observation> {

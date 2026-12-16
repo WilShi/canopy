@@ -31,6 +31,8 @@
 >
 > **New in 0.2.2** — latency knobs you can tune: `model.thinking` (default `low`), `screenshot_width` (default 1024), `model.max_tokens` 512, self-knowledge only when relevant, tighter output guidance, more fast-path shortcuts — full [configuration reference](docs/configuration.md).
 >
+> **New in 0.5.0** — **accessibility element tree** (`--ax`: role, label, centre — the model can click the centre), an optional **decision model** (`--decider`: a cheap judge asks "is the goal done?" after each round), **per-app notes** (`app_notes`) and a **private-apps guard** (`private_apps`). 62 tests.
+>
 > **New in 0.4.0** — Linux (X11) and Windows platform backends (experimental, compile-checked), `canopy setup` / `canopy providers` presets for OpenAI, DashScope, OpenRouter, Ollama, LM Studio, vLLM; docs for local models.
 >
 > **New in 0.3.0** — **voice input**: the 🎤 button in the bar (or ⌥⇧Space) records a clip and a speech-to-text model you configure (Whisper-compatible /audio/transcriptions, or Qwen3-ASR-Flash via `input_audio`) fills the goal box. See [Voice input](#voice-input) and [comparison with Freefall](docs/comparison.md).
@@ -231,8 +233,7 @@ A prebuilt macOS arm64 tarball is on the [releases page](https://github.com/WilS
 | `canopy demo` | Offline scripted transcript (no network, no screen) |
 
 Global flags: `--model`, `--base-url`, `--policy dry_run|review|auto`, `--max-steps N`,
-`--thinking auto|off|low|high|xhigh`, `--screenshot-width N`, `--ax` (add a short accessibility
-summary), `--config PATH`.
+`--thinking auto|off|low|high|xhigh`, `--screenshot-width N`, `--ax` (accessibility element tree), `--decider` (decision model), `--config PATH`.
 
 `canopy run --show-stream` also prints each plan line, the gate decision and each observation
 (that is what the screenshot above shows).
@@ -253,6 +254,9 @@ The full reference is [docs/configuration.md](docs/configuration.md). The knobs 
 | `history_steps` | `6` | previous rounds kept in the prompt (text only) |
 | `self_knowledge` | `auto` | inject the About-Canopy block only when the goal is about Canopy (`always` / `never` to override) |
 | `model.detail` | `low` | image detail hint (low / high / auto) |
+| `app_notes` | `{}` | per-app notes for the planner: `app_notes = { "Chrome" = "…" }` |
+| `private_apps` | `[]` | app-name substrings: refuse to look or act while they are frontmost |
+| `decider.enabled` | `false` | after actions, a cheap judge model asks whether the goal is DONE |
 
 ```bash
 canopy --thinking off --screenshot-width 720 run "…"    # fastest
@@ -443,7 +447,7 @@ python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
 - **No continuous video, no realtime audio.** Public model APIs don't offer that channel; a screenshot per round is the honest ceiling.
 - **The interface is a small floating bar** (AppKit panel + WKWebView) plus an optional localhost dashboard — not a full macOS app. No click annotations/overlay outside the bar yet.
 - **Voice input** (0.3.0): 🎤 in the bar or ⌥⇧Space records one clip, a configurable ASR model transcribes it and fills the goal box; `canopy talk` is the terminal loop. Needs `ffmpeg` + microphone permission. Streaming partial transcripts and local-model download are not implemented yet (run a whisper.cpp server and point `voice.base_url` at it).
-- **Accessibility summary is shallow** (window title) and off by default (`--ax`).
+- **Accessibility tree is opt-in** (`--ax` / `CANOPY_AX=1`): the macOS AX walk returns up to 30 elements (role, label, centre) for native/Electron apps; Chrome's web content appears only when Chrome's accessibility mode is on (chrome://accessibility), and the walk is slow there (~2.5 s per look).
 - No global hotkey yet: cancellation is checked between steps.
 - **Model choice matters** — see the qwen3-vl-plus note above.
 
@@ -452,12 +456,14 @@ python3 scripts/sandbox/e2e.py --canopy ./target/release/canopy
 - [x] voice input in the bar with configurable ASR (whisper-compatible / Qwen3-ASR-Flash)
 - [ ] streaming partial transcripts, local STT model download
 - [ ] global hotkey stop / pause on mouse move
-- [ ] optional accessibility tree excerpts (candidate elements) in the prompt
-- [ ] small decider model for quick yes/no questions (the Freefall / localdive trick)
+- [x] accessibility element tree with centres (`--ax`)
+- [x] decision model ("is the goal done?") — `--decider` / `decider.enabled`
+- [x] per-app notes (`app_notes`), private apps guard (`private_apps`)
+- [x] Linux X11 + Windows backends (0.4.0, experimental)
 - [ ] a tiny screen overlay / guide companion
-- [ ] private mode, per-app notes, password-field exclusion
+- [ ] pointer interrupt: pause on mouse move
+- [ ] password-field exclusion, onboarding / settings UI, benchmarks
 - [ ] continuous change-gated screen stream
-- [ ] Linux X11 platform (the trait is waiting)
 
 See [docs/comparison.md](docs/comparison.md) for the Freefall gap analysis behind this list.
 

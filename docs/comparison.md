@@ -48,19 +48,24 @@ honest gap analysis: where Freefall is ahead, where Canopy is different, and wha
 - `--config PATH` now actually works (it was a dead flag — bug found while testing voice).
 - `/api/voice` runs in its own thread so the 8 s recording does not freeze `/api/state` polling.
 
+## 0.5.0 (this round)
+
+- **Accessibility element tree** (`--ax`): macOS System Events walk → up to 30 elements
+  (role, label, centre) from the largest window; prompt explains to click the centre.
+- **Decision model** (`--decider` / `decider.enabled`): cheap judge after each action round.
+- **app_notes** and **private_apps** guard.
+
 ## Still missing (roadmap, in rough priority order)
 
-1. **Accessibility tree excerpts** — numbered elements would cut coordinate guessing and are the
-   biggest accuracy lever.
-2. **Decision model** — cheap yes/no judgments instead of a full planner round.
-3. **Pointer interrupt** — pause/stop when the user moves the mouse or types.
-4. **Companion overlay / guide mode** — show where it is about to act.
-5. **Private mode + per-app notes + password-field exclusion**.
-6. **Onboarding + settings UI** (today: config file, doctor, docs).
-7. **Continuous change-gated screen stream** (ScreenCaptureKit) instead of per-round capture.
-8. **Local STT model download** (whisper.cpp / parakeet) — today you run a whisper server
+1. **Pointer interrupt** — pause/stop when the user moves the mouse or types.
+2. **Companion overlay / guide mode** — show where it is about to act.
+3. **Password-field exclusion**, onboarding + settings UI, continuous change-gated stream.
+4. **Local STT model download** (whisper.cpp / parakeet) — today you run a whisper server
    yourself.
-9. **Benchmark suite / per-action clocks**; harden the Linux/Windows backends on real desktops.
+5. **Benchmark suite / per-action clocks**; harden the Linux/Windows backends on real desktops.
+
+(0.5.0 closed the earlier accessibility-tree, decision-model, per-app-notes and private-mode
+gaps.)
 
 ## 0.4.0 (this round)
 

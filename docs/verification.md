@@ -440,3 +440,22 @@ compile- and clippy-checked only. The floating bar stays macOS-only (AppKit). Li
 Wayland capture depends on grim/gnome-screenshot and xdotool does not work on Wayland input.
 
 CI: [run 49795196011](https://github.com/WilShi/canopy/actions/runs/49795196011) — ubuntu-latest (fmt, clippy, 60 tests, Linux backend compiled natively, Windows cross-check via mingw-w64) and macos-latest both **success**. An earlier run 49794921994 failed only because the macOS runner had no mingw gcc for the Windows cross-check; the step moved to ubuntu. A first attempt also failed because `ring` needs a cross C compiler; installing `gcc-mingw-w64-x86-64` on ubuntu fixed it.
+
+
+---
+
+## 15. Accessibility tree + decision model + privacy (0.5.0)
+
+| Check | Result |
+|---|---|
+| macOS JXA AX walk on DeepSeek Harness — 7 elements incl. AXWindow / AXButton / 中心坐标 | pass |
+| Chrome main window selected (translation popup ignored), 8 elements | pass |
+| `canopy --ax observe` prints ACCESSIBILITY ELEMENTS | pass (adds ~0.3 s on Electron, ~2.5 s on Chrome → default stays false) |
+| sandbox E2E: `canopy --ax --policy auto --decider run "Click the Run sandbox check button on the page"` | 1 step: click 100 167 (mapped 144,240) → decider DONE → page log `run_click` ✓ |
+| `app_notes` / `private_apps` matching + engine guard | unit tests pass |
+| decider reply parsing (DONE / CONTINUE) | unit test passes |
+| 62 tests (42 core + 4 SSE + 6 MCP + 5 platform + 5 UI-state); fmt / clippy | pass |
+
+Note the JXA quirk: `p.windows()` returns JS proxies that return -1728 on property access;
+indexing `p.windows[i]` works and is what the shipped script uses. Chrome only exposes web
+content with its accessibility mode on; measurement above is with it off.

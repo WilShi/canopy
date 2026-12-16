@@ -34,9 +34,12 @@ struct Cli {
     /// Maximum plan/act rounds in one task.
     #[arg(long, global = true)]
     max_steps: Option<u32>,
-    /// Ask System Events for a short accessibility summary on every look.
+    /// Send an accessibility element tree (role, label, centre) with every look.
     #[arg(long, global = true)]
     ax: bool,
+    /// Enable the cheap decision model: after actions, ask if the goal is done.
+    #[arg(long, global = true)]
+    decider: bool,
     /// Thinking budget: auto | off | low | high | xhigh (overrides model.thinking).
     #[arg(long, global = true)]
     thinking: Option<String>,
@@ -154,6 +157,9 @@ fn main() {
     }
     if cli.ax {
         cfg.ax_summary = true;
+    }
+    if cli.decider {
+        cfg.decider.enabled = true;
     }
     if let Some(t) = &cli.thinking {
         cfg.model.thinking = t.clone();

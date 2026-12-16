@@ -3,6 +3,7 @@
 //! Precedence is CLI flag > environment variable > config file > default.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 pub const DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
@@ -90,6 +91,33 @@ impl Default for VoiceSettings {
     }
 }
 
+/// A cheap second model that judges whether the goal is already complete after
+/// each step. Off by default: enabling it costs one extra call per step.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DeciderSettings {
+    pub enabled: bool,
+    /// Empty = use the planner model.
+    pub model: String,
+    /// Empty = use the planner base_url.
+    pub base_url: String,
+    /// Empty = use the planner api_key.
+    pub api_key: String,
+    pub max_tokens: u32,
+}
+
+impl Default for DeciderSettings {
+    fn default() -> Self {
+        DeciderSettings {
+            enabled: false,
+            model: String::new(),
+            base_url: String::new(),
+            api_key: String::new(),
+            max_tokens: 32,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -111,12 +139,19 @@ pub struct Config {
     pub no_fast_path: bool,
     /// Show raw streaming text.
     pub show_stream: bool,
-    /// Ask System Events for a short accessibility summary on every look.
+    /// Ask System Events for an accessibility element tree on every look
+    /// (roles, labels, centre coordinates — capped at ~30 elements).
     pub ax_summary: bool,
     /// When to inject the "About Canopy" self-knowledge block into the prompt:
     /// "auto" (only when the goal looks like a question about Canopy itself),
     /// "always", or "never".
     pub self_knowledge: String,
+    /// Per-app notes: app-name substring → text appended to the prompt.
+    pub app_notes: BTreeMap<String, String>,
+    /// Apps where Canopy refuses to look or act (app-name substring match).
+    pub private_apps: Vec<String>,
+    /// Optional cheap judge model: is this goal done?
+    pub decider: DeciderSettings,
 }
 
 impl Default for Config {
@@ -134,6 +169,9 @@ impl Default for Config {
             show_stream: false,
             ax_summary: false,
             self_knowledge: "auto".to_string(),
+            app_notes: BTreeMap::new(),
+            private_apps: Vec::new(),
+            decider: DeciderSettings::default(),
         }
     }
 }
@@ -244,6 +282,22 @@ impl Config {
         }
         if let Some(v) = env("CANOPY_VOICE_AUTO_SEND") {
             self.voice.auto_send = matches!(v.as_str(), "1" | "true" | "yes" | "on");
+        }
+        if let Some(v) = env("CANOPY_AX") {
+            self.ax_summary = !matches!(v.as_str(), "0" | "false" | "no" | "off");
+        }
+        if let Some(v) = env("CANOPY_PRIVATE_APPS") {
+            self.private_apps = v
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+        }
+        if let Some(v) = env("CANOPY_DECIDER_ENABLED") {
+            self.decider.enabled = matches!(v.as_str(), "1" | "true" | "yes" | "on");
+        }
+        if let Some(v) = env("CANOPY_DECIDER_MODEL") {
+            self.decider.model = v;
         }
     }
 

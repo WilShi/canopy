@@ -96,28 +96,72 @@ impl MacPlatform {
         Ok((app, w, h))
     }
 
+    /// Accessibility element tree for the frontmost window: role, label and
+    /// centre coordinate per element (capped at ~30 elements, depth 3).
+    /// Uses a JXA System Events walk; None when Accessibility permission is
+    /// missing (the planner then just relies on the screenshot).
     fn ax_summary() -> Option<String> {
-        let script = r#"tell application "System Events"
-set p to first process whose frontmost is true
-set wn to ""
-try
-  set wn to name of front window of p
-end try
-return (name of p as text) & " — " & wn
-end tell"#;
+        let script = r#"
+var se = Application("System Events");
+var p = se.processes.whose({frontmost: true})[0];
+if (!p) { JSON.stringify([]); } else {
+var out = [];
+var pn = ""; try { pn = p.name(); } catch (e) {}
+out.push("APP: " + pn);
+var wcount = 0; try { wcount = p.windows.length; } catch (e) {}
+var queue = [];
+var best = -1, bestArea = -1;
+for (var wi = 0; wi < Math.min(wcount, 4); wi++) {
+  var ws = null; try { ws = p.windows[wi].size(); } catch (e) {}
+  var area = ws ? ws[0] * ws[1] : 0;
+  if (area > bestArea) { bestArea = area; best = wi; }
+}
+if (best >= 0) {
+  var w = p.windows[best];
+  var wn = ""; try { wn = w.name(); } catch (e) {}
+  out.push("WINDOW: " + wn);
+  queue.push([w, 0]);
+}
+var n = 0;
+while (queue.length && n < 30) {
+  var item = queue.shift();
+  var el = item[0], d = item[1];
+  var role = ""; try { role = el.role(); } catch (e) {}
+  var label = ""; try { label = el.name() || ""; } catch (e) {}
+  if (!label) { try { label = el.title() || ""; } catch (e) {} }
+  if (!label) { try { label = el.description() || ""; } catch (e) {} }
+  var pos = null; try { pos = el.position(); } catch (e) {}
+  var sz = null; try { sz = el.size(); } catch (e) {}
+  if (role && pos && sz && !(role == "AXGroup" && !label)) {
+    n += 1;
+    var cx = Math.round(pos[0] + sz[0] / 2);
+    var cy = Math.round(pos[1] + sz[1] / 2);
+    var lab = String(label).replace(/"/g, "'").replace(/\s+/g, " ").slice(0, 60);
+    out.push("[" + n + "] " + role + " \"" + lab + "\" @ " + cx + "," + cy);
+  }
+  if (d < 2) {
+    var kc = 0; try { kc = el.uiElements.length; } catch (e) {}
+    for (var i = 0; i < Math.min(kc, 14); i++) { queue.push([el.uiElements[i], d + 1]); }
+  }
+}
+JSON.stringify(out);
+}
+"#;
         let out = OsCommand::new("/usr/bin/osascript")
-            .arg("-e")
-            .arg(script)
+            .args(["-l", "JavaScript", "-e", script])
             .output()
             .ok()?;
         if !out.status.success() {
             return None;
         }
-        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let s = String::from_utf8_lossy(&out.stdout);
+        let s = s.trim();
         if s.is_empty() {
-            None
-        } else {
-            Some(truncate(&s, 400))
+            return None;
+        }
+        match serde_json::from_str::<Vec<String>>(s) {
+            Ok(v) => Some(truncate(&v.join("\n"), 4000)),
+            Err(_) => Some(truncate(s, 4000)),
         }
     }
 
