@@ -459,3 +459,5 @@ CI: [run 49795196011](https://github.com/WilShi/canopy/actions/runs/49795196011)
 Note the JXA quirk: `p.windows()` returns JS proxies that return -1728 on property access;
 indexing `p.windows[i]` works and is what the shipped script uses. Chrome only exposes web
 content with its accessibility mode on; measurement above is with it off.
+
+CI: [run 49805764035](https://github.com/WilShi/canopy/actions/runs/49805764035) — ubuntu-latest and macos-latest both **success** (fmt, clippy, 62 tests, Windows cross-check via mingw).
