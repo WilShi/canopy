@@ -258,7 +258,7 @@ Commands:
 
 UI: type a goal and press Enter (↵) to run; the ▾ button opens the watch pane (screenshot + activity
 feed); ■ stops. A risky action shows an amber strip with Deny/Approve (Esc denies, ⌘↵ approves).
-⌃⌥Space shows/hides the bar; the 🌿 menu-bar item does the same. Esc also hides when idle.
+⌃⌥Space shows/hides the bar. A Dock icon menu has Settings… (⌘,), Show/Hide and Quit Canopy (⌘Q), plus a menu-bar item that macOS may hide when the bar is full. Esc also hides when idle.
 The dashboard is at http://127.0.0.1:<port>/ (same server).
 
 Limits: macOS only; one screenshot per round; no continuous video and no audio input in the UI

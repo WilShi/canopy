@@ -22,7 +22,7 @@ window chrome. It sits at the bottom centre of the screen, stays out of your way
 
 | State | What the bar shows |
 |---|---|
-| **Ready** | one line: 🌿 + goal input + `Ready` + `↵` |
+| **Ready** | one line: logo + goal input + status + ⚙ / ⏻ / 🎤 / ▾ + black **Run** pill |
 | **Working…** | a second line: `STEP 1 / 12 · › click 763 234` (last action); `■` stop; `▾` watch pane |
 | **Needs your OK** | an amber strip: `⚠ NEEDS YOUR OK · DANGEROUS`, the exact command, its reason, **Deny** / **Approve** |
 | **Done / Failed / Stopped** | a summary line (`✓ DONE  fast path: scroll` …) |
@@ -35,21 +35,21 @@ window chrome. It sits at the bottom centre of the screen, stays out of your way
 
 | Action | How |
 |---|---|
-| Show / hide the bar | **⌃⌥Space**, or the 🌿 menu-bar item → *Show Canopy* |
+| Show / hide the bar | **⌃⌥Space**, the Dock icon, or the menu-bar item → *Show Canopy* |
 | Voice input | the **🎤** button in the bar, or **⌥⇧Space** — records one clip, transcribes it with your `voice` ASR model, fills the goal box |
-| Run a goal | type, then **↵** (the green button) |
+| Run a goal | type, then **Run** (or ↵) |
 | Stop a running task | **■**, or `Esc` |
 | Answer a confirmation | **Approve** / **Deny**, `⌘↵` / `Esc` |
 | Watch what it is doing | the **▾** button unfolds a 210 pt screenshot + the event feed inside the bar |
 | Quit Canopy | **⏻** in the bar, **⌘Q**, or the Dock icon menu → *Quit Canopy* — stops the bar **and** the UI server |
-| Settings | **⚙** in the bar (opens `/settings` in your browser) or the Dock menu → *Settings…* (⌘,) |
+| Settings | **⚙** in the bar (opens `/settings` in a chromeless Chrome app window), or the Dock menu → *Settings…* (⌘,) |
 | Policy | the flag you started with: `canopy ui --policy review\|auto\|dry_run` (default `review`) |
 
 The bar is a borderless, always-on-top `NSPanel` hosting a `WKWebView` on `/bar`; it grows
 upward as its content grows (the page posts its height), does not steal focus when you click
 it, can be dragged by its background, and stays visible when other apps are active
 (`hidesOnDeactivate = NO` — otherwise a panel disappears the moment you switch apps).
-A 🌿 `NSStatusItem` sits in the menu bar and a Carbon global hotkey handles `⌃⌥Space`.
+An `NSStatusItem` (template icon of the canopy mark) sits in the menu bar — macOS may hide it when the bar is full — and a Carbon global hotkey handles `⌃⌥Space`. The app also has a Dock icon and an app menu (see below).
 
 ### Voice input
 

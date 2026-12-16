@@ -104,7 +104,7 @@ canopy ui --dashboard  # 全页 dashboard（可选，Chrome app 窗口）
   小「watch」面板（截图 + 活动流），你不点它就不会变大。
 - **有风险的动作会停在浮条上。** 浮条长出琥珀色一条：确切的命令、风险、**Deny** / **Approve**。
   你不点，什么都不会发生；`Esc` 拒绝，`⌘↵` 批准。
-- **⌃⌥Space** 随时显示/隐藏浮条；菜单栏的 🌿 图标也一样（还能退出）。
+- **⌃⌥Space** 随时显示/隐藏浮条。**Dock 图标**的菜单里有 Settings…（⌘,）、Show/Hide、Quit Canopy（⌘Q）；菜单栏也有一个小项，但 macOS 菜单栏放不下时会隐藏。
 - 浮条是无边框、置顶的 AppKit 面板（不抢焦点，可以拖）。它按内容自动改高度，底边不动。
 - **可以问它关于自己**：system prompt 里带了一段 `About Canopy`（当前模型/策略/配置文件路径、怎么改、命令、快捷键、限制）——问「怎么改模型」它会直接答，不会去翻不存在的设置页。
 - 安全级别就是启动时给的：`--policy review`（默认）、`auto`、`dry_run`（如 `canopy ui --policy auto`）。
