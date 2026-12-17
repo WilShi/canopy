@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-73%20offline-informational.svg)](#验证)
+[![Tests](https://img.shields.io/badge/tests-81%20offline-informational.svg)](#验证)
 
 **截图 → 规划 → 执行 → 再截图**，一轮一轮来。简单命令完全不经过模型；有风险的动作要过一道确定性闸门。全程流式：模型还在写第二行，第一个点击就已经落下去了。
 
@@ -30,6 +30,8 @@
 > **0.2.1 新增** —— 模型现在知道 Canopy 自己的设置、命令和快捷键（可以问它怎么改模型）；浮条修了实测里发现的交互问题：任务完成后焦点回到输入框、切过 App 后第一次点击不再被吞、watch 面板截图会刷新、没配 API key 会有提示。
 >
 > **0.2.2 新增** —— 一堆可调的延迟/成本开关：`model.thinking`（默认 `low`）、`screenshot_width`（默认 1024）、`model.max_tokens` 512、self-knowledge 只在相关时注入、更紧的输出约束、更多 fast path；完整[配置参考](docs/configuration.md)。
+>
+> **0.11.0 新增** —— 对齐补齐：**`shell "命令"`**（sh -c，20 秒超时，review 会先问）、**`highlight X Y [文字]`**（屏幕上的瞬时圆环 + 标签 overlay）、**长上下文预算**（`context_budget_tokens` 默认 60k，历史 30 步 / 3 张截图，超了丢最旧）、**连续屏幕监听**（`watch_interval_ms` + `watch_instruction`）、设置页保存的 key 走 **macOS Keychain**、还有 `canopy history --search`。
 >
 > **0.10.0 新增** —— 体验补强：**流式语音**（说话时浮条输入框里实时出 partial 转录，说完填最终文本），**`voice.auto_send` 默认改为 true**（说完就跑），**持久化历史**（`history.jsonl` 重启不丢，dashboard 恢复最近任务，`canopy history` 可查），以及对问题/闲聊的 prompt 规则（直接 `done <回答>`，不乱点）。
 >
@@ -328,11 +330,13 @@ wait 500ms
 open_app Safari
 open_url https://example.com
 say "all done"
+shell "ls -la"                # sh -c，20 秒超时；review 模式会先确认
+highlight 512 318 "点这里"     # 屏幕上的瞬时圆环 + 标签
 done <一句话总结>
 fail <原因>
 ```
 
-坐标是你**看到的那张截图**里的像素坐标（每轮只附一张图，之前的屏幕用 `SCREEN CHANGED` / `SCREEN UNCHANGED` 概括）。平台层负责把它映射回屏幕点坐标。
+坐标是你**看到的那张截图**里的像素坐标。每轮会附当前截图 + 最近 `history_images`（默认 3）步的历史截图，方便对比前后；更早的步只用文字（`SCREEN CHANGED` / `SCREEN UNCHANGED`）概括。平台层负责把它映射回屏幕点坐标。
 
 ## 工作原理
 

@@ -16,6 +16,7 @@ pub mod config;
 pub mod engine;
 pub mod event;
 pub mod intent;
+pub mod keychain;
 pub mod llm;
 pub mod planner;
 pub mod platform;

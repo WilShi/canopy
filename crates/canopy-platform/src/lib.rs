@@ -6,6 +6,7 @@
 //! The engine itself is platform-free and has tests that run everywhere.
 
 pub mod img;
+pub mod shell;
 
 #[cfg(target_os = "macos")]
 pub mod keys;

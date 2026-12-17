@@ -137,6 +137,9 @@ pub struct Config {
     pub history_steps: usize,
     /// How many recent history steps also carry their screenshot in the prompt.
     pub history_images: usize,
+    /// Rough token budget for the history part of the prompt: oldest steps are
+    /// dropped until the estimate fits. (Base prompt + screenshot are reserved.)
+    pub context_budget_tokens: usize,
     /// Downscaled screenshot width in pixels.
     pub screenshot_width: u32,
     /// Extra substrings in typed text that should trigger confirmation.
@@ -162,6 +165,11 @@ pub struct Config {
     pub decider: DeciderSettings,
     /// Pause the task when the user moves the pointer after our actions.
     pub pointer_interrupt: bool,
+    /// Continuous screen watch: capture every N ms while idle (0 = off).
+    pub watch_interval_ms: u64,
+    /// Optional proactive instruction: when the screen changes while watching,
+    /// start this goal automatically (empty = only refresh the live preview).
+    pub watch_instruction: String,
     /// Interface language: "auto" (follow the system), "en", or "zh".
     pub ui_language: String,
 }
@@ -173,8 +181,9 @@ impl Default for Config {
             voice: VoiceSettings::default(),
             policy: "review".to_string(),
             max_steps: DEFAULT_MAX_STEPS,
-            history_steps: 6,
-            history_images: 2,
+            history_steps: 30,
+            history_images: 3,
+            context_budget_tokens: 60_000,
             screenshot_width: 1024,
             extra_risky_phrases: Vec::new(),
             dangerous_keys: Vec::new(),
@@ -186,6 +195,8 @@ impl Default for Config {
             private_apps: Vec::new(),
             decider: DeciderSettings::default(),
             pointer_interrupt: true,
+            watch_interval_ms: 0,
+            watch_instruction: String::new(),
             ui_language: "auto".to_string(),
         }
     }
@@ -214,6 +225,22 @@ impl Config {
             Err(_) => Config::default(),
         };
         cfg.apply_env();
+        // Fall back to the macOS Keychain when no key came from env or config.toml.
+        if cfg.model.api_key.is_empty() {
+            if let Some(k) = crate::keychain::get("model") {
+                cfg.model.api_key = k;
+            }
+        }
+        if cfg.voice.api_key.is_empty() {
+            if let Some(k) = crate::keychain::get("voice") {
+                cfg.voice.api_key = k;
+            }
+        }
+        if cfg.decider.api_key.is_empty() {
+            if let Some(k) = crate::keychain::get("decider") {
+                cfg.decider.api_key = k;
+            }
+        }
         cfg
     }
 
@@ -277,6 +304,11 @@ impl Config {
                 self.history_images = n;
             }
         }
+        if let Some(v) = env("CANOPY_CONTEXT_BUDGET") {
+            if let Ok(n) = v.parse() {
+                self.context_budget_tokens = n;
+            }
+        }
         if let Some(v) = env("CANOPY_SELF_KNOWLEDGE") {
             self.self_knowledge = v;
         }
@@ -333,6 +365,14 @@ impl Config {
         if let Some(v) = env("CANOPY_UI_LANGUAGE") {
             self.ui_language = v;
         }
+        if let Some(v) = env("CANOPY_WATCH_INTERVAL_MS") {
+            if let Ok(n) = v.parse() {
+                self.watch_interval_ms = n;
+            }
+        }
+        if let Some(v) = env("CANOPY_WATCH_INSTRUCTION") {
+            self.watch_instruction = v;
+        }
     }
 
     /// Read the config file at `path` without applying environment overrides.
@@ -373,7 +413,8 @@ mod tests {
     fn optimization_defaults_are_set() {
         let c = Config::default();
         assert_eq!(c.screenshot_width, 1024);
-        assert_eq!(c.history_images, 2);
+        assert_eq!(c.history_images, 3);
+        assert_eq!(c.context_budget_tokens, 60_000);
         assert!(c.decider.enabled);
         assert_eq!(c.model.max_tokens, 512);
         assert_eq!(c.model.thinking, "low");

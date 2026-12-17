@@ -19,8 +19,11 @@ canopy config          # print the effective config (API key redacted)
 |---|---|---|
 | `policy` | `"review"` | `review` = run safe actions, ask before risky ones; `auto` = run everything; `dry_run` = plan only, touch nothing |
 | `max_steps` | `12` | maximum plan/act rounds in one task |
-| `history_steps` | `6` | how many previous rounds stay in the prompt (text only) |
-| `history_images` | `2` | how many recent history steps also carry their screenshot (0 = text-only history) |
+| `history_steps` | `30` | how many previous rounds stay in the prompt as text |
+| `history_images` | `3` | how many recent history steps also carry their screenshot (0 = text-only history) |
+| `context_budget_tokens` | `60000` | rough token budget for the history part of the prompt; oldest steps are dropped to fit (set 120000 for 128K-window models) |
+| `watch_interval_ms` | `0` | continuous screen watch: capture every N ms while idle (0 = off) |
+| `watch_instruction` | `""` | when the screen changes while watching, start this goal (empty = refresh live preview only; 15 s cooldown) |
 | `ui_language` | `auto` | interface language: `auto` (follow the system), `en`, `zh` |
 | `screenshot_width` | `1024` | width (px) of the screenshot sent to the model; height follows the display aspect ratio. 1024×666 on a 1470×956 display (674 image tokens). 720 costs only 332 — set it if you prefer speed over detail |
 | `model.detail` | `"low"` | vision detail hint passed to `image_url` (low / high / auto) |
@@ -350,3 +353,27 @@ Finished tasks are appended to `history.jsonl` next to `config.toml`. The UI res
 24 on startup (deduped by id), and `canopy history [--limit N]` prints them in the terminal.
 
 Tests never write this file (`cfg!(test)` guard).
+
+
+## Shell and highlight
+
+`shell "command"` runs the string through `sh -c` with a 20 s timeout, capturing exit code,
+stdout and stderr (truncated to ~1200 chars) into the RESULTS line. The gate treats every shell
+command as **Sensitive**: in `review` it asks first, `auto` runs it, `dry_run` only plans.
+
+`highlight X Y [text]` spawns the tiny `canopy-overlay` helper (built by `scripts/build_bar.sh`)
+which draws a translucent click-through ring + label at those screenshot coordinates for ~1.6 s.
+Use it to point the user at something ("look here", "this button").
+
+## Screen watch
+
+With `watch_interval_ms > 0` (Settings → Behavior → Screen watch interval) a background thread
+captures a frame every N ms while no task is running: the dashboard's live screen stays fresh and
+screen changes are detected. If `watch_instruction` is non-empty, a change starts a task with
+that goal (15 s cooldown). Default off.
+
+## Keychain
+
+API keys entered in Settings go to the macOS login Keychain (service `canopy`, accounts model /
+voice / decider) when `security` is available; they are cleared from `config.toml`. On load, an
+empty key falls back to the Keychain. Keys already present in `config.toml` keep working.

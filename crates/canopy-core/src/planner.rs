@@ -39,6 +39,8 @@ Available commands:
   open_app AppName
   open_url https://example.com
   say "text"
+  shell "command"     (runs through sh -c, 20s timeout; review mode asks first)
+  highlight X Y [text] (draw a transient circle + label on screen to show the user where to look)
   done <one-line summary>
   fail <why you are stuck>
 
@@ -88,6 +90,35 @@ pub fn step_text(
     }
     s.push_str("What is the next command?");
     s
+}
+
+/// Rough token estimate for one history step (text + its optional screenshot).
+pub fn estimate_history_tokens(h: &HistoryStep, has_image: bool) -> usize {
+    let chars: usize =
+        h.plan.chars().count() + h.results.iter().map(|s| s.chars().count()).sum::<usize>();
+    chars / 4 + if has_image { 700 } else { 0 }
+}
+
+/// Drop the oldest history steps until the estimated history fits `budget`.
+/// Steps that would still get their screenshot (the last `image_slots`) count ~700
+/// tokens extra. Returns how many steps were dropped.
+pub fn trim_history(history: &mut Vec<HistoryStep>, budget: usize, image_slots: usize) -> usize {
+    let mut removed = 0;
+    loop {
+        let n = history.len();
+        let first_img = n.saturating_sub(image_slots);
+        let total: usize = history
+            .iter()
+            .enumerate()
+            .map(|(i, h)| estimate_history_tokens(h, i >= first_img && h.screenshot.is_some()))
+            .sum();
+        if total <= budget || n <= 1 {
+            break;
+        }
+        history.remove(0);
+        removed += 1;
+    }
+    removed
 }
 
 /// Rebuild the message list: system, goal, recent history, current screenshot.
@@ -398,6 +429,31 @@ mod tests {
         assert_eq!(msgs.len(), 3);
         assert_eq!(msgs.last().unwrap().role, "user");
         assert!(msgs.last().unwrap().content.is_array());
+    }
+
+    #[test]
+    fn trim_history_drops_oldest_steps_to_fit_budget() {
+        let mk = |i: usize, img: bool| HistoryStep {
+            plan: format!("click {i} {i}"),
+            results: vec![format!("results {i}")],
+            screen_changed: true,
+            screenshot: if img {
+                Some("data:image/jpeg;base64,AAAA".into())
+            } else {
+                None
+            },
+        };
+        let mut h = vec![mk(0, true), mk(1, true), mk(2, true)];
+        let before = h.len();
+        let removed = trim_history(&mut h, 800, 3);
+        assert!(removed > 0);
+        assert_eq!(h.len(), before - removed);
+        // the newest step always survives
+        assert!(h.last().unwrap().plan.starts_with("click 2"));
+        // a huge budget removes nothing
+        let mut h2 = vec![mk(0, true), mk(1, true)];
+        assert_eq!(trim_history(&mut h2, 1_000_000, 2), 0);
+        assert_eq!(h2.len(), 2);
     }
 
     #[test]

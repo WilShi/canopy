@@ -355,6 +355,7 @@ impl Platform for WindowsPlatform {
 
     fn observe(&self, max_width: u32) -> Result<Observation> {
         let t0 = Instant::now();
+
         let seq = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
@@ -405,6 +406,22 @@ impl Platform for WindowsPlatform {
 
     fn execute(&self, cmd: &Command) -> Result<ExecResult> {
         let t0 = Instant::now();
+
+        if let Command::Highlight { .. } = cmd {
+            return Ok(ExecResult::err(
+                "highlight is macOS-only".to_string(),
+                t0.elapsed().as_millis(),
+            ));
+        }
+
+        if let Command::Shell { cmd: script } = cmd {
+            let (ok, detail) = crate::shell::run_shell(script, std::time::Duration::from_secs(20));
+            return Ok(if ok {
+                ExecResult::ok(detail, t0.elapsed().as_millis())
+            } else {
+                ExecResult::err(detail, t0.elapsed().as_millis())
+            });
+        }
         if let Command::Wait { ms } = cmd {
             std::thread::sleep(Duration::from_millis(*ms));
             return Ok(ExecResult::ok(
@@ -508,7 +525,9 @@ impl Platform for WindowsPlatform {
             Command::Wait { .. }
             | Command::OpenApp { .. }
             | Command::OpenUrl { .. }
-            | Command::Say { .. } => unreachable!(),
+            | Command::Say { .. }
+            | Command::Shell { .. }
+            | Command::Highlight { .. } => unreachable!(),
         };
 
         std::thread::sleep(Duration::from_millis(140));

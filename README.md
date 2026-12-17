@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-73%20offline-informational.svg)](#verification)
+[![Tests](https://img.shields.io/badge/tests-81%20offline-informational.svg)](#verification)
 
 **Screenshot → plan → act → screenshot**, in a loop. Simple commands never touch a model. Risky actions go through a deterministic gate. Everything streams, so the first click fires while the model is still writing the second command.
 
@@ -30,6 +30,8 @@
 > **New in 0.2.1** — the model now knows Canopy's own settings, commands and shortcuts (ask it how to change the model), and the bar fixes the UX issues from a live trial: focus returns to the input after a task, the first click after switching apps is no longer swallowed, the watch pane refreshes its screenshot, and missing API keys show a hint.
 >
 > **New in 0.2.2** — latency knobs you can tune: `model.thinking` (default `low`), `screenshot_width` (default 1024), `model.max_tokens` 512, self-knowledge only when relevant, tighter output guidance, more fast-path shortcuts — full [configuration reference](docs/configuration.md).
+>
+> **New in 0.11.0** — parity pass: **`shell "command"`** (sh -c, 20s timeout, review asks), **`highlight X Y [text]`** (transient ring + label overlay), **long-context budget** (`context_budget_tokens` 60k default, history 30 steps / 3 screenshots, drops oldest to fit), **continuous screen watch** (`watch_interval_ms` + `watch_instruction`), **macOS Keychain** for keys set in Settings, and `canopy history --search`.
 >
 > **New in 0.10.0** — usability pass: **streaming voice** (live partial transcript in the bar while you speak, then the final text fills the input), **`voice.auto_send` now defaults to true** (speak → it runs), **persistent history** (`history.jsonl` survives restarts; the dashboard restores recent tasks; `canopy history` lists them), and a prompt rule for questions/chat (`done <answer>` without clicking).
 >
@@ -357,13 +359,16 @@ wait 500ms
 open_app Safari
 open_url https://example.com
 say "all done"
+shell "ls -la"                # sh -c, 20 s timeout; review mode asks first
+highlight 512 318 "click here"  # transient ring + label overlay
 done <one-line summary>
 fail <reason>
 ```
 
-Coordinates are pixels in the **screenshot you were shown** (the engine attaches exactly one
-image per round; earlier screens are summarized as `SCREEN CHANGED` / `SCREEN UNCHANGED`).
-The platform maps them back to display points.
+Coordinates are pixels in the **screenshot you were shown**. Each round attaches the current
+screenshot plus the screenshots from the last `history_images` (default 3) steps, so the model can
+compare before/after; older steps are text (`SCREEN CHANGED` / `SCREEN UNCHANGED`). The platform
+maps them back to display points.
 
 ## How it works
 

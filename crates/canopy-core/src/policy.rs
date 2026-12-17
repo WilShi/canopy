@@ -182,6 +182,8 @@ impl Gate {
                     Risk::Sensitive
                 }
             }
+            // Arbitrary shell: always ask in review mode.
+            Command::Shell { .. } => Risk::Sensitive,
             Command::Click {
                 button: MouseButton::Right,
                 ..
@@ -342,5 +344,18 @@ mod tests {
         assert_eq!(PolicyMode::parse("Dry Run"), Some(PolicyMode::DryRun));
         assert_eq!(PolicyMode::parse("auto"), Some(PolicyMode::Auto));
         assert_eq!(PolicyMode::parse("nonsense"), None);
+    }
+
+    #[test]
+    fn shell_always_asks_in_review_and_runs_in_auto() {
+        let cmd = Command::Shell {
+            cmd: "echo hi".into(),
+        };
+        let review = gate(PolicyMode::Review).decide(&cmd);
+        assert_eq!(review.risk, Risk::Sensitive);
+        assert!(!review.execute);
+        assert!(review.needs_confirmation);
+        assert!(gate(PolicyMode::Auto).decide(&cmd).execute);
+        assert!(!gate(PolicyMode::DryRun).decide(&cmd).execute);
     }
 }

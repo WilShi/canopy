@@ -399,6 +399,34 @@ impl Platform for MacPlatform {
     fn execute(&self, cmd: &Command) -> Result<ExecResult> {
         let t0 = Instant::now();
 
+        if let Command::Highlight { x, y, text } = cmd {
+            if let Some(bin) = overlay_binary() {
+                let mut oc = OsCommand::new(bin);
+                oc.arg(x.to_string()).arg(y.to_string());
+                if !text.is_empty() {
+                    oc.arg(text);
+                }
+                let _ = oc.spawn();
+                return Ok(ExecResult::ok(
+                    format!("highlighted {x},{y}"),
+                    t0.elapsed().as_millis(),
+                ));
+            }
+            return Ok(ExecResult::err(
+                "canopy-overlay helper not found (run bash scripts/build_bar.sh)",
+                t0.elapsed().as_millis(),
+            ));
+        }
+
+        if let Command::Shell { cmd: script } = cmd {
+            let (ok, detail) = crate::shell::run_shell(script, std::time::Duration::from_secs(20));
+            return Ok(if ok {
+                ExecResult::ok(detail, t0.elapsed().as_millis())
+            } else {
+                ExecResult::err(detail, t0.elapsed().as_millis())
+            });
+        }
+
         if let Command::Wait { ms } = cmd {
             std::thread::sleep(Duration::from_millis(*ms));
             return Ok(ExecResult::ok(
@@ -518,7 +546,9 @@ impl Platform for MacPlatform {
             Command::Wait { .. }
             | Command::OpenApp { .. }
             | Command::OpenUrl { .. }
-            | Command::Say { .. } => unreachable!(),
+            | Command::Say { .. }
+            | Command::Shell { .. }
+            | Command::Highlight { .. } => unreachable!(),
         };
 
         // Give the UI a moment to react before the next screenshot is taken.
@@ -617,6 +647,23 @@ fn pointer_position() -> Option<(i32, i32)> {
         CFRelease(e as *const std::ffi::c_void);
         Some((p.x.round() as i32, p.y.round() as i32))
     }
+}
+
+fn overlay_binary() -> Option<std::path::PathBuf> {
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+    if let Ok(p) = std::env::var("CANOPY_OVERLAY_BIN") {
+        candidates.push(p.into());
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("canopy-overlay"));
+            candidates.push(dir.join("../Resources/canopy-overlay"));
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join("target/release/canopy-overlay"));
+    }
+    candidates.into_iter().find(|p| p.is_file())
 }
 
 fn truncate(s: &str, n: usize) -> String {

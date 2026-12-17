@@ -290,6 +290,55 @@ impl UiState {
         }
     }
 
+    /// True while a task is running or waiting for confirmation.
+    pub fn is_busy(&self) -> bool {
+        let tasks = self.tasks.lock().unwrap();
+        matches!(
+            tasks.last().map(|t| t.status.as_str()),
+            Some("running") | Some("waiting_confirmation")
+        )
+    }
+
+    /// Background screen watcher: every `watch_interval_ms` (while idle) capture a
+    /// frame to keep the live preview fresh and note whether the screen changed.
+    /// If `watch_instruction` is set, a change starts a proactive task (15 s cooldown).
+    pub fn start_watcher(self: &Arc<Self>) {
+        let st = self.clone();
+        std::thread::spawn(move || {
+            let mut last_trigger: Option<std::time::Instant> = None;
+            loop {
+                let cfg = st.cfg();
+                if cfg.watch_interval_ms == 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    continue;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(
+                    cfg.watch_interval_ms.max(200),
+                ));
+                if st.is_busy() {
+                    continue;
+                }
+                let before = st.screen.lock().unwrap().fingerprint.clone();
+                if st.observe_now().is_err() {
+                    continue;
+                }
+                let changed = {
+                    let scr = st.screen.lock().unwrap();
+                    !before.is_empty() && scr.fingerprint != before && scr.changed == Some(true)
+                };
+                if changed && !cfg.watch_instruction.trim().is_empty() {
+                    let ready = last_trigger
+                        .map(|t| t.elapsed() >= std::time::Duration::from_secs(15))
+                        .unwrap_or(true);
+                    if ready {
+                        last_trigger = Some(std::time::Instant::now());
+                        let _ = st.start_task(&cfg.watch_instruction, None, None);
+                    }
+                }
+            }
+        });
+    }
+
     pub fn set_port(&self, port: u16) {
         self.port.store(port, Ordering::SeqCst);
     }
@@ -340,11 +389,14 @@ impl UiState {
             "max_steps": cfg.max_steps,
             "history_steps": cfg.history_steps,
             "history_images": cfg.history_images,
+            "context_budget_tokens": cfg.context_budget_tokens,
             "screenshot_width": cfg.screenshot_width,
             "self_knowledge": cfg.self_knowledge,
             "ax_summary": cfg.ax_summary,
             "no_fast_path": cfg.no_fast_path,
             "pointer_interrupt": cfg.pointer_interrupt,
+            "watch_interval_ms": cfg.watch_interval_ms,
+            "watch_instruction": cfg.watch_instruction,
             "extra_risky_phrases": cfg.extra_risky_phrases,
             "dangerous_keys": cfg.dangerous_keys,
             "decider": {
@@ -394,6 +446,34 @@ impl UiState {
         }
         if !set("decider") && !cleared("decider") {
             to_save.decider.api_key = prev.decider.api_key.clone();
+        }
+        // Keys entered in the UI go to the macOS Keychain when available
+        // (and are cleared from config.toml so they are not left in plain text).
+        let kc = canopy_core::keychain::available();
+        if kc {
+            for (group, account) in [
+                ("model", "model"),
+                ("voice", "voice"),
+                ("decider", "decider"),
+            ] {
+                let key = patch
+                    .get(group)
+                    .and_then(|g| g.get("api_key"))
+                    .and_then(Value::as_str);
+                if let Some(k) = key {
+                    if !k.is_empty() && canopy_core::keychain::set(account, k).is_ok() {
+                        match group {
+                            "model" => to_save.model.api_key.clear(),
+                            "voice" => to_save.voice.api_key.clear(),
+                            "decider" => to_save.decider.api_key.clear(),
+                            _ => {}
+                        }
+                    }
+                }
+                if cleared(group) {
+                    let _ = canopy_core::keychain::delete(account);
+                }
+            }
         }
         to_save
             .save_to(&path)
@@ -876,6 +956,9 @@ pub fn apply_config_patch(c: &mut Config, patch: &Value) -> std::result::Result<
     if let Some(v) = obj.get("history_images").and_then(Value::as_u64) {
         c.history_images = (v as usize).clamp(0, 20);
     }
+    if let Some(v) = obj.get("context_budget_tokens").and_then(Value::as_u64) {
+        c.context_budget_tokens = (v as usize).clamp(4_000, 400_000);
+    }
     if let Some(v) = obj.get("screenshot_width").and_then(Value::as_u64) {
         c.screenshot_width = (v as u32).clamp(320, 2560);
     }
@@ -893,6 +976,12 @@ pub fn apply_config_patch(c: &mut Config, patch: &Value) -> std::result::Result<
     }
     if let Some(b) = obj.get("pointer_interrupt").and_then(Value::as_bool) {
         c.pointer_interrupt = b;
+    }
+    if let Some(v) = obj.get("watch_interval_ms").and_then(Value::as_u64) {
+        c.watch_interval_ms = v.clamp(0, 600_000);
+    }
+    if let Some(v) = obj.get("watch_instruction").and_then(Value::as_str) {
+        c.watch_instruction = v.to_string();
     }
     if let Some(s) = obj.get("ui_language").and_then(Value::as_str) {
         let s = s.trim().to_ascii_lowercase();

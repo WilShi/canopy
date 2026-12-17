@@ -12,7 +12,8 @@ use crate::intent::IntentRouter;
 use crate::llm::{Client, Message};
 use crate::planner::{
     build_messages, decider_messages, is_private_app, note_for_app, parse_decider_reply,
-    self_knowledge, system_prompt, wants_self_knowledge, HistoryStep, LineBuffer, DECIDER_SYSTEM,
+    self_knowledge, system_prompt, trim_history, wants_self_knowledge, HistoryStep, LineBuffer,
+    DECIDER_SYSTEM,
 };
 use crate::platform::{Observation, Platform};
 use crate::policy::{Gate, PolicyMode};
@@ -252,12 +253,22 @@ impl<'a> Engine<'a> {
             } else {
                 Some(self.cfg.model.detail.as_str())
             };
+            let mut prompt_history = history.clone();
+            let history_budget = self.cfg.context_budget_tokens.saturating_sub(2_500);
+            let dropped =
+                trim_history(&mut prompt_history, history_budget, self.cfg.history_images);
+            if dropped > 0 {
+                eprintln!(
+                    "canopy: history trimmed — {dropped} old step(s) dropped to fit {} tokens",
+                    self.cfg.context_budget_tokens
+                );
+            }
             let messages: Vec<Message> = build_messages(
                 &system,
                 goal,
                 step,
                 &obs,
-                &history,
+                &prompt_history,
                 self.cfg.history_images,
                 detail,
             );

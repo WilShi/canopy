@@ -594,3 +594,29 @@ follows the border radius.
   - `canopy history --limit 5` prints id/time/status/goal/summary ✓.
 - **Prompt**: questions/chat answered with `done <answer>` without clicking.
 - 73 tests (47 core + 4 SSE + 6 MCP + 6 platform + 10 UI-state); clippy clean.
+
+
+---
+
+## 22. Parity pass: shell, highlight, context budget, screen watch, Keychain (0.11.0)
+
+- **shell**: `Command::Shell { cmd }` (shell/bash/sh), parser + policy Sensitive + executor in
+  all 3 platforms (`canopy-platform/src/shell.rs`, 20 s timeout, stdout/stderr captured, 1200-char
+  truncation). Tests: parse, policy (review asks, auto runs, dry_run no), executor (echo, exit 3,
+  timeout).
+  E2E: `canopy --policy auto act 'shell "echo hi from canopy; pwd"'` → `exit 0 · hi from canopy`.
+- **highlight**: `Command::Highlight { x, y, text }` (highlight/point). New ObjC helper
+  `crates/canopy-ui/native/canopy-overlay.m` → `target/release/canopy-overlay` (built by
+  build_bar.sh); macOS spawns it (CANOPY_OVERLAY_BIN / sibling / target/release lookup), the
+  window is click-through and auto-closes after 1.6 s. Verified on screen: ring + label
+  "test label" at (400,300); blue-pixel count rose 5379→5534 then back.
+- **context budget**: `context_budget_tokens` default 60 000 (env CANOPY_CONTEXT_BUDGET),
+  `trim_history` drops oldest steps until estimated (text chars/4 + 700/image) fits;
+  `history_steps` 30, `history_images` 3; Settings field added; unit test.
+- **screen watch**: `watch_interval_ms` (0=off) + `watch_instruction`; `UiState::start_watcher`
+  thread (called from cmd_ui), `is_busy` check, 15 s trigger cooldown; settings fields.
+- **Keychain**: `canopy-core/src/keychain.rs` (security add/find/delete), Config::load fallback
+  for model/voice/decider, Settings saves go to Keychain and are cleared from config.toml;
+  round-trip test when available. Manual: `security add-generic-password …` round trip ✓.
+- **history --search**: `canopy history --search scroll` filters goal/summary.
+- 81 tests (52 core + 4 SSE + 6 MCP + 9 platform + 10 UI-state); clippy clean (3 targets).

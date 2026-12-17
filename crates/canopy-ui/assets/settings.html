@@ -144,10 +144,13 @@
       <label class="field"><span class="lbl">Screenshot width (px)</span><input id="p_width" type="number" min="320" max="2560"></label>
       <label class="field"><span class="lbl">History steps</span><input id="p_history" type="number" min="1" max="50"></label>
       <label class="field"><span class="lbl">History screenshots <span class="note">recent steps also carry their screenshot</span></span><input id="p_history_images" type="number" min="0" max="20"></label>
+      <label class="field"><span class="lbl">Context budget (tokens) <span class="note">old steps are dropped above this</span></span><input id="p_context" type="number" min="4000" max="400000"></label>
       <label class="field"><span class="lbl">Self-knowledge</span><select id="p_self"><option value="auto">auto — only when asked about Canopy</option><option value="always">always</option><option value="never">never</option></select></label>
     </div>
     <div class="row-toggle"><div><div class="t">Accessibility element tree <span class="note">(--ax)</span></div><div class="s">Send role · label · centre for up to 30 macOS UI elements. Slower on Chrome (~2.5 s).</div></div>
       <label class="switch"><input id="p_ax" type="checkbox"><span></span></label></div>
+    <div class="row"><label class="field"><span class="lbl">Screen watch interval (ms) <span class="note">0 = off; captures while idle</span></span><input id="p_watch_interval" type="number" min="0" max="600000"></label>
+      <label class="field"><span class="lbl">Watch instruction <span class="note">on change, start this goal (empty = preview only)</span></span><input id="p_watch_instruction" type="text" spellcheck="false" placeholder="Example: tell me if a new message arrives"></label></div>
     <div class="row-toggle"><div><div class="t">Pause when the pointer moves</div><div class="s">If you move the mouse after one of its actions, the task pauses before the next step</div></div>
       <label class="switch"><input id="p_pointer" type="checkbox"><span></span></label></div>
     <div class="row-toggle"><div><div class="t">Decision model <span class="note">(--decider)</span></div><div class="s">After a round of actions, a cheap judge looks at the screen and answers DONE / CONTINUE</div></div>
@@ -173,7 +176,7 @@
     </div>
   </div>
 
-  <p class="foot">Changes are saved to <code id="cfgPath">~/.config/canopy/config.toml</code> and take effect on the next task — no restart needed. API keys are written in plain text to that file when you set them. <span class="links"><a href="/">Dashboard</a></span></p>
+  <p class="foot">Changes are saved to <code id="cfgPath">~/.config/canopy/config.toml</code> and take effect on the next task — no restart needed. API keys you set here are stored in the macOS Keychain when available (and removed from config.toml); keys already in config.toml stay there. <span class="links"><a href="/">Dashboard</a></span></p>
 </main>
 <div class="toast" id="toast"></div>
 
@@ -213,10 +216,13 @@ function fill(c) {
   $('p_width').value = c.screenshot_width;
   $('p_history').value = c.history_steps;
   $('p_history_images').value = c.history_images === undefined ? 2 : c.history_images;
+  $('p_context').value = c.context_budget_tokens === undefined ? 60000 : c.context_budget_tokens;
   $('p_self').value = c.self_knowledge;
   $('p_ax').checked = !!c.ax_summary;
   $('p_nofast').checked = !!c.no_fast_path;
   $('p_pointer').checked = c.pointer_interrupt !== false;
+  $('p_watch_interval').value = c.watch_interval_ms || 0;
+  $('p_watch_instruction').value = c.watch_instruction || '';
   $('d_enabled').checked = !!c.decider.enabled;
   $('d_model').value = c.decider.model || '';
   $('d_base').value = c.decider.base_url || '';
@@ -260,8 +266,9 @@ function collect() {
       api_key: $('v_key').value, language: $('v_lang').value.trim(), seconds: num('v_seconds'),
       silence_ms: num('v_silence'), auto_send: $('v_autosend').checked, speak: $('v_speak').checked, record_command: $('v_record').value },
     policy: $('p_policy').value, max_steps: num('p_maxsteps'), screenshot_width: num('p_width'),
-    history_steps: num('p_history'), history_images: num('p_history_images'), self_knowledge: $('p_self').value, ax_summary: $('p_ax').checked,
+    history_steps: num('p_history'), history_images: num('p_history_images'), context_budget_tokens: num('p_context'), self_knowledge: $('p_self').value, ax_summary: $('p_ax').checked,
     no_fast_path: $('p_nofast').checked, pointer_interrupt: $('p_pointer').checked,
+    watch_interval_ms: num('p_watch_interval') || 0, watch_instruction: $('p_watch_instruction').value,
     decider: { enabled: $('d_enabled').checked, model: $('d_model').value.trim(), base_url: $('d_base').value.trim(),
       api_key: $('d_key').value, max_tokens: num('d_maxtokens') },
     ui_language: $('uiLang').value,

@@ -95,6 +95,9 @@ enum Cmd {
         /// How many entries to show (newest first).
         #[arg(long, default_value_t = 15)]
         limit: usize,
+        /// Only show entries whose goal or summary contains this text.
+        #[arg(long)]
+        search: Option<String>,
     },
     /// Start the MCP server on stdin/stdout.
     Mcp,
@@ -187,7 +190,7 @@ fn main() {
         Cmd::Observe { out, json } => cmd_observe(&cfg, out.as_deref(), *json),
         Cmd::Act { commands } => cmd_act(&cfg, commands),
         Cmd::Talk { seconds, once } => cmd_talk(&cfg, *seconds, *once),
-        Cmd::History { limit } => cmd_history(*limit),
+        Cmd::History { limit, search } => cmd_history(*limit, search.as_deref()),
         Cmd::Mcp => cmd_mcp(&cfg),
         Cmd::Ui {
             port,
@@ -219,7 +222,7 @@ fn main() {
     }
 }
 
-fn cmd_history(limit: usize) -> Result<()> {
+fn cmd_history(limit: usize, search: Option<&str>) -> Result<()> {
     let dir = Config::config_path()
         .parent()
         .map(|p| p.to_path_buf())
@@ -228,10 +231,25 @@ fn cmd_history(limit: usize) -> Result<()> {
     let text = std::fs::read_to_string(&path)
         .with_context(|| format!("no history yet at {}", path.display()))?;
     let mut seen = std::collections::HashSet::new();
+    let needle = search.map(|s| s.to_ascii_lowercase());
     let rows: Vec<serde_json::Value> = text
         .lines()
         .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
         .rev()
+        .filter(|v| {
+            if let Some(n) = &needle {
+                let hay = format!(
+                    "{} {}",
+                    v.get("goal").and_then(|x| x.as_str()).unwrap_or(""),
+                    v.get("summary").and_then(|x| x.as_str()).unwrap_or("")
+                )
+                .to_ascii_lowercase();
+                if !hay.contains(n) {
+                    return false;
+                }
+            }
+            true
+        })
         .filter(|v| {
             v.get("id")
                 .and_then(|x| x.as_str())
@@ -606,6 +624,7 @@ fn cmd_ui(cfg: &Config, port: u16, no_open: bool, dashboard: bool) -> Result<()>
     let platform: Arc<dyn Platform> = Arc::new(platform_for(cfg));
     let state = canopy_ui::UiState::new(cfg.clone(), platform);
     state.restore_history();
+    state.start_watcher();
     // One look at the screen so the window opens with a live preview.
     let _ = state.observe_now();
 

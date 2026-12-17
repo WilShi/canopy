@@ -95,6 +95,16 @@ pub enum Command {
     Say {
         text: String,
     },
+    /// Run a shell command through `sh -c` (review mode asks first; 20 s timeout).
+    Shell {
+        cmd: String,
+    },
+    /// Draw a transient click-through ring (+ optional label) on screen for guidance.
+    Highlight {
+        x: i32,
+        y: i32,
+        text: String,
+    },
     Done {
         summary: String,
     },
@@ -123,6 +133,8 @@ impl Command {
             Command::OpenApp { .. } => "open_app",
             Command::OpenUrl { .. } => "open_url",
             Command::Say { .. } => "say",
+            Command::Shell { .. } => "shell",
+            Command::Highlight { .. } => "highlight",
             Command::Done { .. } => "done",
             Command::Fail { .. } => "fail",
         }
@@ -154,6 +166,14 @@ impl fmt::Display for Command {
             Command::OpenApp { name } => write!(f, "open_app {name}"),
             Command::OpenUrl { url } => write!(f, "open_url {url}"),
             Command::Say { text } => write!(f, "say {:?}", text),
+            Command::Shell { cmd } => write!(f, "shell {cmd}"),
+            Command::Highlight { x, y, text } => {
+                if text.is_empty() {
+                    write!(f, "highlight {x} {y}")
+                } else {
+                    write!(f, "highlight {x} {y} {text}")
+                }
+            }
             Command::Done { summary } => write!(f, "done {summary}"),
             Command::Fail { reason } => write!(f, "fail {reason}"),
         }
@@ -171,7 +191,7 @@ pub enum ParseOutcome {
     Invalid(String),
 }
 
-const VERBS: [&str; 19] = [
+const VERBS: [&str; 24] = [
     "move",
     "click",
     "double_click",
@@ -189,6 +209,11 @@ const VERBS: [&str; 19] = [
     "open",
     "open_url",
     "say",
+    "shell",
+    "bash",
+    "sh",
+    "highlight",
+    "point",
     "done",
     "fail",
 ];
@@ -443,6 +468,23 @@ pub fn parse_line(line: &str) -> ParseOutcome {
                 })
             }
         }
+        "highlight" | "point" => {
+            let mut it = rest.splitn(3, char::is_whitespace);
+            let x = it.next().and_then(coord);
+            let y = it.next().and_then(coord);
+            let text = it.next().unwrap_or("").trim().to_string();
+            match (x, y) {
+                (Some(x), Some(y)) => Ok(Command::Highlight { x, y, text }),
+                _ => Err("highlight needs x y [text]".to_string()),
+            }
+        }
+        "shell" | "bash" | "sh" => {
+            if rest.is_empty() {
+                Err("shell needs a command".to_string())
+            } else {
+                Ok(Command::Shell { cmd: unquote(rest) })
+            }
+        }
         "done" => Ok(Command::Done {
             summary: rest.to_string(),
         }),
@@ -606,7 +648,7 @@ mod tests {
             ParseOutcome::Prose
         );
         assert_eq!(parse_line(""), ParseOutcome::Prose);
-        assert_eq!(parse_line("```bash"), ParseOutcome::Prose);
+        assert_eq!(parse_line("```json"), ParseOutcome::Prose);
         assert!(matches!(
             parse_line("click maybe"),
             ParseOutcome::Invalid(_)
@@ -639,5 +681,47 @@ mod tests {
         assert!(cmd("done finished").is_terminal());
         assert!(cmd("fail nope").is_terminal());
         assert!(!cmd("wait 10").is_terminal());
+    }
+
+    #[test]
+    fn highlight_lines_parse() {
+        assert_eq!(
+            cmd("highlight 100 200 look here"),
+            Command::Highlight {
+                x: 100,
+                y: 200,
+                text: "look here".into()
+            }
+        );
+        assert_eq!(
+            cmd("point 5 6"),
+            Command::Highlight {
+                x: 5,
+                y: 6,
+                text: String::new()
+            }
+        );
+        assert!(matches!(parse_line("highlight"), ParseOutcome::Invalid(_)));
+        assert_eq!(cmd("highlight 1 2 look").to_string(), "highlight 1 2 look");
+    }
+
+    #[test]
+    fn shell_lines_parse() {
+        assert_eq!(
+            cmd("shell ls -la"),
+            Command::Shell {
+                cmd: "ls -la".into()
+            }
+        );
+        assert_eq!(
+            cmd("bash \"echo hi\""),
+            Command::Shell {
+                cmd: "echo hi".into()
+            }
+        );
+        assert_eq!(cmd("sh pwd"), Command::Shell { cmd: "pwd".into() });
+        assert!(matches!(parse_line("shell"), ParseOutcome::Invalid(_)));
+        assert_eq!(cmd("shell ls -la").to_string(), "shell ls -la");
+        assert!(!cmd("shell ls").is_terminal());
     }
 }
