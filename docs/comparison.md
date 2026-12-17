@@ -82,3 +82,6 @@ gaps.)
 
 
 See also: [Second review (0.6.0), 2026-12-16](second-review.md) — remaining gaps, measured speed numbers, optimisation shortlist.
+
+
+See also: [MiniSkydive review (2026-12-17)](miniskydive-review.md) — the new MiG-NJU open-source Skydive exploration (streaming ASR, screen watch, 128K memory, ink overlay).
