@@ -15,6 +15,8 @@ pub struct HistoryStep {
     pub plan: String,
     pub results: Vec<String>,
     pub screen_changed: bool,
+    /// The screenshot that was on screen when this plan was chosen (data URL).
+    pub screenshot: Option<String>,
 }
 
 /// The instruction block. Kept in one place because it is the contract the whole
@@ -44,6 +46,8 @@ Rules:
 - Coordinates are pixels in the {image_width}x{image_height} screenshot attached to this message, origin top-left.
 - Each line is executed the moment you finish writing it. Look at the screen first; never guess a coordinate.
 - If the prompt has ACCESSIBILITY ELEMENTS: they are live macOS UI elements with a name and a centre coordinate (@x,y). Use that centre for click. The screenshot stays the ground truth if they disagree.
+- Earlier steps may include the screenshot you saw before acting ("screenshot attached: the screen you saw before these actions"). Compare it with the current screenshot to see exactly what your last actions changed.
+- A RESULTS line says where an action actually landed (e.g. "clicked 145,239"). If the screen did not change after a click, do not repeat the same click — scroll, wait, or try another target.
 - If the target is not visible, scroll, wait, or open the app first, then stop and let the next screenshot come back.
 - Prefer 1-3 command lines per reply; use up to 8 only when the whole sequence is predictable, then stop. A new screenshot is sent after your reply.
 - When the goal is complete, reply with exactly one line: done <summary> (a short sentence, at most ~15 words).
@@ -87,21 +91,23 @@ pub fn step_text(
 
 /// Rebuild the message list: system, goal, recent history, current screenshot.
 ///
-/// Only the newest screenshot is attached — earlier ones are represented by the
-/// result lines and the \"SCREEN CHANGED\" note. That keeps image tokens flat no
-/// matter how many steps a task takes.
+/// The last `history_images` history steps also carry the screenshot that was on
+/// screen when their plan was chosen, so the model can compare before/after
+/// ("what did my click change?"). Older steps stay text-only.
 pub fn build_messages(
     system: &str,
     goal: &str,
     step: u32,
     current: &Observation,
     history: &[HistoryStep],
+    history_images: usize,
     detail: Option<&str>,
 ) -> Vec<Message> {
     let mut msgs = vec![Message::text("system", system)];
     msgs.push(Message::text("user", format!("GOAL: {goal}")));
 
-    for h in history {
+    let first_img = history.len().saturating_sub(history_images);
+    for (i, h) in history.iter().enumerate() {
         if !h.plan.trim().is_empty() {
             msgs.push(Message::text("assistant", h.plan.trim().to_string()));
         }
@@ -116,7 +122,22 @@ pub fn build_messages(
         } else {
             "\nSCREEN UNCHANGED."
         });
-        msgs.push(Message::text("user", res));
+        let img = if i >= first_img {
+            h.screenshot.as_deref()
+        } else {
+            None
+        };
+        match img {
+            Some(img) => {
+                res.push_str("\n(screenshot attached: the screen you saw before these actions)");
+                msgs.push(Message::text_and_images_detail(
+                    res,
+                    &[img.to_string()],
+                    detail,
+                ));
+            }
+            None => msgs.push(Message::text("user", res)),
+        }
     }
 
     let changed = history.last().map(|h| h.screen_changed);
@@ -330,9 +351,9 @@ mod tests {
 
     #[test]
     fn build_messages_passes_image_detail() {
-        let m = build_messages("sys", "goal", 1, &obs(), &[], Some("low"));
+        let m = build_messages("sys", "goal", 1, &obs(), &[], 2, Some("low"));
         assert_eq!(m.last().unwrap().content[1]["image_url"]["detail"], "low");
-        let m2 = build_messages("sys", "goal", 1, &obs(), &[], None);
+        let m2 = build_messages("sys", "goal", 1, &obs(), &[], 2, None);
         assert!(m2.last().unwrap().content[1]["image_url"]
             .get("detail")
             .is_none());
@@ -353,8 +374,9 @@ mod tests {
             plan: "click 10 20".into(),
             results: vec!["click 10 20: ok".into()],
             screen_changed: true,
+            screenshot: None,
         }];
-        let msgs = build_messages("sys", "do a thing", 2, &o, &hist, Some("low"));
+        let msgs = build_messages("sys", "do a thing", 2, &o, &hist, 2, Some("low"));
         assert_eq!(msgs[0].role, "system");
         assert_eq!(msgs[1].role, "user");
         assert_eq!(msgs[1].content, "GOAL: do a thing");
@@ -371,10 +393,40 @@ mod tests {
     #[test]
     fn first_step_has_one_image_and_says_step_one() {
         let o = obs();
-        let msgs = build_messages("sys", "goal", 1, &o, &[], None);
+        let msgs = build_messages("sys", "goal", 1, &o, &[], 2, None);
         assert_eq!(msgs.len(), 3);
         assert_eq!(msgs.last().unwrap().role, "user");
         assert!(msgs.last().unwrap().content.is_array());
+    }
+
+    #[test]
+    fn recent_history_screenshots_are_attached_but_older_ones_are_not() {
+        let o = obs();
+        let hist = vec![
+            HistoryStep {
+                plan: "click 1 1".into(),
+                results: vec!["r1".into()],
+                screen_changed: true,
+                screenshot: Some("data:image/jpeg;base64,AAAA".into()),
+            },
+            HistoryStep {
+                plan: "click 2 2".into(),
+                results: vec!["r2".into()],
+                screen_changed: true,
+                screenshot: Some("data:image/jpeg;base64,BBBB".into()),
+            },
+        ];
+        let msgs = build_messages("sys", "g", 3, &o, &hist, 1, None);
+        let arrays: Vec<_> = msgs.iter().filter(|m| m.content.is_array()).collect();
+        // last history step + current screenshot
+        assert_eq!(arrays.len(), 2);
+        let first_json = arrays[0].content.to_string();
+        assert!(first_json.contains("BBBB"));
+        assert!(!first_json.contains("AAAA"));
+        assert!(first_json.contains("screenshot attached"));
+        // 0 history images: only the current screenshot
+        let none = build_messages("sys", "g", 3, &o, &hist, 0, None);
+        assert_eq!(none.iter().filter(|m| m.content.is_array()).count(), 1);
     }
 }
 

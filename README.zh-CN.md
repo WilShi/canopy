@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-69%20offline-informational.svg)](#验证)
+[![Tests](https://img.shields.io/badge/tests-70%20offline-informational.svg)](#验证)
 
 **截图 → 规划 → 执行 → 再截图**，一轮一轮来。简单命令完全不经过模型；有风险的动作要过一道确定性闸门。全程流式：模型还在写第二行，第一个点击就已经落下去了。
 
@@ -31,6 +31,8 @@
 >
 > **0.2.2 新增** —— 一堆可调的延迟/成本开关：`model.thinking`（默认 `low`）、`screenshot_width`（默认 1024）、`model.max_tokens` 512、self-knowledge 只在相关时注入、更紧的输出约束、更多 fast path；完整[配置参考](docs/configuration.md)。
 >
+> **0.9.0 新增** —— 对标 MiniSkydive 后的「效果」补强：最近 2 步历史现在会**带上当时的截图**（`history_images`，默认 2），模型可对比动作前后；**反思裁判（decider）默认开启**；`screenshot_width` 回到默认 **1024**（要快可设 720）；prompt 补上「看落点 / 对比旧图」规则。
+>
 > **0.8.0 新增** —— **界面语言切换**：设置页新增「界面语言」选择（`自动` / `English` / `中文`，配置项 `ui_language`），浮条、dashboard、设置页全都跟随。**语音回复**：`voice.speak`（默认开）——任务结束后用系统语音念出 summary，真正的语音回复而不只是文字。另修复：旧的叶子/蓝紫 favicon、一个 `macОS` 错字。
 >
 > **0.7.0 新增** —— 速度与打断：截图默认改为 **720 px** 且 JPEG 直出（省掉 PNG 往返）；语音**静音自动停**（`voice.silence_ms`，默认 1200）；**鼠标一动，下一步前暂停**（`pointer_interrupt`，默认开）；`scripts/bench.py` 延迟记分卡。
@@ -47,7 +49,7 @@
 
 Canopy 让模型**看你的屏幕、用你的 Mac**，你在旁边看着：
 
-- **看**：一张缩小的截图（默认 720×468，见 `screenshot_width`）、前台 App、可选的一行辅助功能摘要
+- **看**：一张缩小的截图（默认 1024×666，见 `screenshot_width`）、前台 App、可选的一行辅助功能摘要，以及最近 2 步历史的截图
 - **规划**：模型用几行纯文本回答 —— `click 512 318`、`type "hello"`、`done`
 - **动手**：真正的 CGEvent 鼠标键盘、`open_app`、`open_url`、`say`
 - **循环**：每轮结束重新截图、和上一张比指纹，`SCREEN CHANGED` / `SCREEN UNCHANGED` 写回下一轮提示
@@ -257,9 +259,10 @@ export CANOPY_BASE_URL=https://api.openai.com/v1  # 或 DashScope / OpenRouter /
 | 设置 | 默认 | 效果 |
 |---|---|---|
 | `model.thinking` | `low` | `auto` / `off` / `low` / `high` / `xhigh` —— qwen4-max 同一轮：auto 3.65 s → low 2.33 s → off 2.10 s |
-| `screenshot_width` | `720` | image tokens：1440 → 1307 · 1024 → 674 · **720（默认）→ 332** |
+| `screenshot_width` | `1024` | image tokens：1440 → 1307 · **1024（默认）→ 674** · 720 → 332 |
 | `model.max_tokens` | `512` | 一次规划调用的输出上限 |
 | `history_steps` | `6` | 提示词里保留的上一轮数量（仅文字） |
+| `history_images` | `2` | 最近几步历史同时附带当时的截图 |
 | `self_knowledge` | `auto` | 只在问 Canopy 自身时才注入 About-Canopy 块（可用 `always` / `never`） |
 | `model.detail` | `low` | 图片 detail 提示（low / high / auto） |
 

@@ -143,6 +143,7 @@
       <label class="field"><span class="lbl">Max steps</span><input id="p_maxsteps" type="number" min="1" max="100"></label>
       <label class="field"><span class="lbl">Screenshot width (px)</span><input id="p_width" type="number" min="320" max="2560"></label>
       <label class="field"><span class="lbl">History steps</span><input id="p_history" type="number" min="1" max="50"></label>
+      <label class="field"><span class="lbl">History screenshots <span class="note">recent steps also carry their screenshot</span></span><input id="p_history_images" type="number" min="0" max="20"></label>
       <label class="field"><span class="lbl">Self-knowledge</span><select id="p_self"><option value="auto">auto — only when asked about Canopy</option><option value="always">always</option><option value="never">never</option></select></label>
     </div>
     <div class="row-toggle"><div><div class="t">Accessibility element tree <span class="note">(--ax)</span></div><div class="s">Send role · label · centre for up to 30 macOS UI elements. Slower on Chrome (~2.5 s).</div></div>
@@ -211,6 +212,7 @@ function fill(c) {
   $('p_maxsteps').value = c.max_steps;
   $('p_width').value = c.screenshot_width;
   $('p_history').value = c.history_steps;
+  $('p_history_images').value = c.history_images === undefined ? 2 : c.history_images;
   $('p_self').value = c.self_knowledge;
   $('p_ax').checked = !!c.ax_summary;
   $('p_nofast').checked = !!c.no_fast_path;
@@ -258,7 +260,7 @@ function collect() {
       api_key: $('v_key').value, language: $('v_lang').value.trim(), seconds: num('v_seconds'),
       silence_ms: num('v_silence'), auto_send: $('v_autosend').checked, speak: $('v_speak').checked, record_command: $('v_record').value },
     policy: $('p_policy').value, max_steps: num('p_maxsteps'), screenshot_width: num('p_width'),
-    history_steps: num('p_history'), self_knowledge: $('p_self').value, ax_summary: $('p_ax').checked,
+    history_steps: num('p_history'), history_images: num('p_history_images'), self_knowledge: $('p_self').value, ax_summary: $('p_ax').checked,
     no_fast_path: $('p_nofast').checked, pointer_interrupt: $('p_pointer').checked,
     decider: { enabled: $('d_enabled').checked, model: $('d_model').value.trim(), base_url: $('d_base').value.trim(),
       api_key: $('d_key').value, max_tokens: num('d_maxtokens') },

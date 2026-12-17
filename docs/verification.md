@@ -542,3 +542,30 @@ follows the border radius.
 - **Audit finds fixed**: settings favicon old indigo #6366f1, dashboard favicon old 🌿 emoji,
   `macОS` Cyrillic-O typo.
 - 69 tests (44 core + 4 SSE + 6 MCP + 6 platform + 9 UI-state); clippy clean.
+
+
+---
+
+## 20. Effect pass after MiniSkydive: history screenshots + reflection on (0.9.0)
+
+- **History screenshots**: `HistoryStep.screenshot` now stores the screenshot the plan was
+  based on; `build_messages(..., history_images)` attaches the last N (default `history_images=2`)
+  to their RESULTS message annotated "the screen you saw before these actions". Older steps stay
+  text-only; the current screenshot is still attached last. New unit test
+  `recent_history_screenshots_are_attached_but_older_ones_are_not`.
+  - E2E with `CANOPY_DEBUG_PROMPT=1` (decider off): step 2 prompt = "5 messages, 2 images";
+    later steps show 3 images (2 history + current). ✓
+- **Reflection (decider) on by default**: `decider.enabled` default false → true; `--decider` /
+  `CANOPY_DECIDER_ENABLED=0` still overrides.
+  - E2E sandbox (1024 px, decider on): step 1 `ok click 98 167 (clicked 141,240)` →
+    `note: decider: DONE — The Run sandbox check button was clicked, showing clicks: 1.` →
+    `done in 1 step(s)` (without the decider the same task took 2 steps). ✓
+- **screenshot_width default back to 1024** (was 720 in 0.7.0): closer to MiniSkydive's 1280;
+  720 remains available for speed. Click mapping at 1024 verified (98,167 → 141,240).
+- **Prompt rules**: compare attached earlier screens with the current one; read where a click
+  actually landed ("clicked 145,239") and do not repeat a click that did not change the screen.
+- **Debug**: `CANOPY_DEBUG_PROMPT=1` prints `[prompt] step N: M messages, K images`.
+- Note: two later E2E attempts were disturbed because the desktop switched to a Citrix (Windows)
+  window while the run was in flight (the model correctly reported the screen no longer showed
+  the sandbox); not a product failure. First E2E passed.
+- 70 tests (45 core + 4 SSE + 6 MCP + 6 platform + 9 UI-state); clippy clean.

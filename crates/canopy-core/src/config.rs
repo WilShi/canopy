@@ -97,7 +97,8 @@ impl Default for VoiceSettings {
 }
 
 /// A cheap second model that judges whether the goal is already complete after
-/// each step. Off by default: enabling it costs one extra call per step.
+/// each step. On by default since 0.9.0: reflection costs one cheap extra call
+/// per round but catches "the screen did not change / the task is not done" cases.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DeciderSettings {
@@ -114,7 +115,7 @@ pub struct DeciderSettings {
 impl Default for DeciderSettings {
     fn default() -> Self {
         DeciderSettings {
-            enabled: false,
+            enabled: true,
             model: String::new(),
             base_url: String::new(),
             api_key: String::new(),
@@ -134,6 +135,8 @@ pub struct Config {
     pub max_steps: u32,
     /// How many earlier steps stay in the prompt as history.
     pub history_steps: usize,
+    /// How many recent history steps also carry their screenshot in the prompt.
+    pub history_images: usize,
     /// Downscaled screenshot width in pixels.
     pub screenshot_width: u32,
     /// Extra substrings in typed text that should trigger confirmation.
@@ -171,7 +174,8 @@ impl Default for Config {
             policy: "review".to_string(),
             max_steps: DEFAULT_MAX_STEPS,
             history_steps: 6,
-            screenshot_width: 720,
+            history_images: 2,
+            screenshot_width: 1024,
             extra_risky_phrases: Vec::new(),
             dangerous_keys: Vec::new(),
             no_fast_path: false,
@@ -266,6 +270,11 @@ impl Config {
         if let Some(v) = env("CANOPY_HISTORY_STEPS") {
             if let Ok(n) = v.parse() {
                 self.history_steps = n;
+            }
+        }
+        if let Some(v) = env("CANOPY_HISTORY_IMAGES") {
+            if let Ok(n) = v.parse() {
+                self.history_images = n;
             }
         }
         if let Some(v) = env("CANOPY_SELF_KNOWLEDGE") {
@@ -363,7 +372,9 @@ mod tests {
     #[test]
     fn optimization_defaults_are_set() {
         let c = Config::default();
-        assert_eq!(c.screenshot_width, 720);
+        assert_eq!(c.screenshot_width, 1024);
+        assert_eq!(c.history_images, 2);
+        assert!(c.decider.enabled);
         assert_eq!(c.model.max_tokens, 512);
         assert_eq!(c.model.thinking, "low");
         assert_eq!(c.model.detail, "low");
@@ -384,6 +395,7 @@ mod tests {
             "CANOPY_SELF_KNOWLEDGE",
             "CANOPY_MAX_TOKENS",
             "CANOPY_HISTORY_STEPS",
+            "CANOPY_HISTORY_IMAGES",
             "CANOPY_SCREENSHOT_WIDTH",
         ];
         let old: Vec<_> = keys.iter().map(|k| std::env::var(k).ok()).collect();
@@ -391,6 +403,7 @@ mod tests {
         std::env::set_var("CANOPY_SELF_KNOWLEDGE", "always");
         std::env::set_var("CANOPY_MAX_TOKENS", "256");
         std::env::set_var("CANOPY_HISTORY_STEPS", "2");
+        std::env::set_var("CANOPY_HISTORY_IMAGES", "1");
         std::env::set_var("CANOPY_SCREENSHOT_WIDTH", "720");
         let mut c = Config::default();
         c.apply_env();
@@ -405,5 +418,6 @@ mod tests {
         assert_eq!(c.model.max_tokens, 256);
         assert_eq!(c.history_steps, 2);
         assert_eq!(c.screenshot_width, 720);
+        assert_eq!(c.history_images, 1);
     }
 }

@@ -20,8 +20,9 @@ canopy config          # print the effective config (API key redacted)
 | `policy` | `"review"` | `review` = run safe actions, ask before risky ones; `auto` = run everything; `dry_run` = plan only, touch nothing |
 | `max_steps` | `12` | maximum plan/act rounds in one task |
 | `history_steps` | `6` | how many previous rounds stay in the prompt (text only) |
+| `history_images` | `2` | how many recent history steps also carry their screenshot (0 = text-only history) |
 | `ui_language` | `auto` | interface language: `auto` (follow the system), `en`, `zh` |
-| `screenshot_width` | `720` | width (px) of the screenshot sent to the model; height follows the display aspect ratio. 720×468 on a 1470×956 display. 1024 costs 674 image tokens, 720 only 332 |
+| `screenshot_width` | `1024` | width (px) of the screenshot sent to the model; height follows the display aspect ratio. 1024×666 on a 1470×956 display (674 image tokens). 720 costs only 332 — set it if you prefer speed over detail |
 | `model.detail` | `"low"` | vision detail hint passed to `image_url` (low / high / auto) |
 | `pointer_interrupt` | `true` | pause the task before the next step if the pointer moved after our own action (> 14 px) — "the mouse always wins" |
 | `ax_summary` | `false` | send the accessibility element tree (role, label, centre) with every look — see [Accessibility](#accessibility-ax-element-tree) |
@@ -32,7 +33,7 @@ canopy config          # print the effective config (API key redacted)
 | `self_knowledge` | `"auto"` | inject the "About Canopy" block: `auto` (only when the goal is about Canopy), `always`, `never` |
 | `app_notes` | `{}` | per-app notes appended to the planner prompt: app-name substring → text |
 | `private_apps` | `[]` | app-name substrings where Canopy refuses to look or act |
-| `decider.enabled` | `false` | cheap judge model: after actions, ask whether the goal is DONE |
+| `decider.enabled` | `true` | cheap judge model: after actions, ask whether the goal is DONE (default on since 0.9.0) |
 | `decider.model` / `base_url` / `api_key` | `""` | empty = reuse the planner model / endpoint / key |
 | `decider.max_tokens` | `32` | reply budget for the judge |
 
@@ -57,8 +58,8 @@ canopy config          # print the effective config (API key redacted)
 | `thinking = "low"` (default) | 1680 | 2.33 s |
 | `thinking = "off"` | 1680 | 2.10 s |
 | `screenshot_width = 1440` | 1681 (1307 image) | — |
-| `screenshot_width = 1024` | 1048 (674 image) | — |
-| `screenshot_width = 720` (default since 0.7.0) | 706 (332 image) | — |
+| `screenshot_width = 1024` (default since 0.9.0) | 1048 (674 image) | — |
+| `screenshot_width = 720` | 706 (332 image) | — |
 
 A full sandbox task (2 steps, "type hello canopy and submit"): `thinking=auto` 7 s,
 `low` 7 s, `off` 5 s — all three succeeded. Pick `off` for speed and `high`/`xhigh` for
@@ -97,6 +98,8 @@ All of these override the config file; CLI flags override them.
 | `CANOPY_TEMPERATURE` | `model.temperature` |
 | `CANOPY_TIMEOUT_SECS` | `model.timeout_secs` |
 | `CANOPY_HISTORY_STEPS` | `history_steps` |
+| `CANOPY_HISTORY_IMAGES` | `history_images` |
+| `CANOPY_DEBUG_PROMPT` | print each step's message/image count to stderr (debug) |
 | `CANOPY_SELF_KNOWLEDGE` | `self_knowledge` |
 | `CANOPY_AX` | `ax_summary` (1/true to enable, 0 to disable) |
 | `CANOPY_PRIVATE_APPS` | `private_apps` (comma-separated app names) |
@@ -259,7 +262,8 @@ latency.
 ## [decider] — optional decision model
 
 After a round of actions a cheap judge looks at the new screenshot and answers `DONE <summary>`
-or `CONTINUE <reason>` (it cannot act). Off by default — one extra call per step.
+or `CONTINUE <reason>` (it cannot act). On by default since 0.9.0 (reflection); one cheap
+extra call per round. Turn it off with `decider.enabled = false` / `CANOPY_DECIDER_ENABLED=0`.
 
 ```toml
 [decider]
@@ -269,7 +273,7 @@ max_tokens = 32
 ```
 
 ```bash
-canopy --decider run "…"           # or CANOPY_DECIDER_ENABLED=1
+canopy --decider run "…"           # force-enable; CANOPY_DECIDER_ENABLED=0 disables
 ```
 
 ## App notes and private apps

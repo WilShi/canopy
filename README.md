@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-69%20offline-informational.svg)](#verification)
+[![Tests](https://img.shields.io/badge/tests-70%20offline-informational.svg)](#verification)
 
 **Screenshot → plan → act → screenshot**, in a loop. Simple commands never touch a model. Risky actions go through a deterministic gate. Everything streams, so the first click fires while the model is still writing the second command.
 
@@ -31,6 +31,8 @@
 >
 > **New in 0.2.2** — latency knobs you can tune: `model.thinking` (default `low`), `screenshot_width` (default 1024), `model.max_tokens` 512, self-knowledge only when relevant, tighter output guidance, more fast-path shortcuts — full [configuration reference](docs/configuration.md).
 >
+> **New in 0.9.0** — effect pass after studying MiniSkydive: the last 2 history steps now carry **their screenshots** in the prompt (`history_images`, default 2) so the model can compare before/after; the **reflection judge (decider) is on by default**; `screenshot_width` is back to **1024** (720 still works — set it for speed); prompt rules now tell the model to read where a click actually landed.
+>
 > **New in 0.8.0** — **UI language switch**: Settings has an **Interface language** selector (`Auto` / `English` / `中文`, config `ui_language`), and the bar, dashboard and settings page all follow it. **Voice replies**: `voice.speak` (default on) now speaks the task summary with the system voice when a task finishes — a real voice reply, not just text. Also fixed: old leaf/indigo favicons, a `macОS` typo.
 >
 > **New in 0.7.0** — speed & interruption pass: screenshots now default to **720 px** and JPEG capture is direct (no PNG round trip); voice recording **auto-stops on silence** (`voice.silence_ms`, default 1200); **moving the pointer pauses the task before the next step** (`pointer_interrupt`, default on); `scripts/bench.py` latency scoreboard.
@@ -47,7 +49,7 @@
 
 Canopy lets a model **look at your screen and use your Mac**, while you watch:
 
-- **It sees**: a downscaled screenshot (720×468 by default, see `screenshot_width`), the frontmost app, an optional accessibility line.
+- **It sees**: a downscaled screenshot (1024×666 by default, see `screenshot_width`), the frontmost app, an optional accessibility line, plus the screenshots from the last 2 history steps.
 - **It plans**: the model answers with a handful of plain-text lines — `click 512 318`, `type "hello"`, `done`.
 - **It acts**: real CGEvent mouse and keyboard, `open_app`, `open_url`, `say`.
 - **It loops**: after each round a fresh screenshot is compared with the old one; `SCREEN CHANGED` / `SCREEN UNCHANGED` go back into the prompt.
@@ -279,14 +281,15 @@ The full reference is [docs/configuration.md](docs/configuration.md). The knobs 
 | setting | default | effect |
 |---|---|---|
 | `model.thinking` | `low` | `auto` / `off` / `low` / `high` / `xhigh` — qwen4-max, same round: auto 3.65 s → low 2.33 s → off 2.10 s |
-| `screenshot_width` | `720` | image tokens: 1440 → 1307 · 1024 → 674 · **720 (default) → 332** |
+| `screenshot_width` | `1024` | image tokens: 1440 → 1307 · **1024 (default) → 674** · 720 → 332 |
 | `model.max_tokens` | `512` | cap on output tokens for one planning call |
 | `history_steps` | `6` | previous rounds kept in the prompt (text only) |
+| `history_images` | `2` | how many recent history steps also carry their screenshot |
 | `self_knowledge` | `auto` | inject the About-Canopy block only when the goal is about Canopy (`always` / `never` to override) |
 | `model.detail` | `low` | image detail hint (low / high / auto) |
 | `app_notes` | `{}` | per-app notes for the planner: `app_notes = { "Chrome" = "…" }` |
 | `private_apps` | `[]` | app-name substrings: refuse to look or act while they are frontmost |
-| `decider.enabled` | `false` | after actions, a cheap judge model asks whether the goal is DONE |
+| `decider.enabled` | `true` | after actions, a cheap judge model asks whether the goal is DONE (on by default since 0.9.0) |
 
 ```bash
 canopy --thinking off --screenshot-width 720 run "…"    # fastest

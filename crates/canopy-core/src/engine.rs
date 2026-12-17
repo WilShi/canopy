@@ -252,8 +252,31 @@ impl<'a> Engine<'a> {
             } else {
                 Some(self.cfg.model.detail.as_str())
             };
-            let messages: Vec<Message> =
-                build_messages(&system, goal, step, &obs, &history, detail);
+            let messages: Vec<Message> = build_messages(
+                &system,
+                goal,
+                step,
+                &obs,
+                &history,
+                self.cfg.history_images,
+                detail,
+            );
+
+            if std::env::var_os("CANOPY_DEBUG_PROMPT").is_some() {
+                let mut imgs = 0usize;
+                for m in &messages {
+                    if let serde_json::Value::Array(parts) = &m.content {
+                        imgs += parts
+                            .iter()
+                            .filter(|p| p.get("type").and_then(|v| v.as_str()) == Some("image_url"))
+                            .count();
+                    }
+                }
+                eprintln!(
+                    "[prompt] step {step}: {} messages, {imgs} images",
+                    messages.len()
+                );
+            }
 
             let executed_before_round = executed_total;
             let mut linebuf = LineBuffer::new();
@@ -397,6 +420,9 @@ impl<'a> Engine<'a> {
                 plan: plan_text.trim().to_string(),
                 results: step_results.clone(),
                 screen_changed: changed,
+                // The screenshot the plan was based on — lets the next prompt compare
+                // before/after (MiniSkydive-style post-action visual grounding).
+                screenshot: obs.screenshot_data_url.clone(),
             });
             if history.len() > self.cfg.history_steps.max(1) {
                 let drain = history.len() - self.cfg.history_steps.max(1);

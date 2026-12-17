@@ -99,6 +99,8 @@
     'Max steps': '最大步数',
     'Screenshot width (px)': '截图宽度（px）',
     'History steps': '历史步数',
+    'History screenshots': '历史截图数',
+    'recent steps also carry their screenshot': '最近几步同时附上当时的截图',
     'Self-knowledge': '自我认知',
     'auto — only when asked about Canopy': 'auto — 只在问 Canopy 自己时',
     'always': '总是',

@@ -224,6 +224,7 @@ impl UiState {
             "ui_language": cfg.ui_language,
             "max_steps": cfg.max_steps,
             "history_steps": cfg.history_steps,
+            "history_images": cfg.history_images,
             "screenshot_width": cfg.screenshot_width,
             "self_knowledge": cfg.self_knowledge,
             "ax_summary": cfg.ax_summary,
@@ -742,6 +743,9 @@ pub fn apply_config_patch(c: &mut Config, patch: &Value) -> std::result::Result<
     }
     if let Some(v) = obj.get("history_steps").and_then(Value::as_u64) {
         c.history_steps = (v as usize).clamp(1, 50);
+    }
+    if let Some(v) = obj.get("history_images").and_then(Value::as_u64) {
+        c.history_images = (v as usize).clamp(0, 20);
     }
     if let Some(v) = obj.get("screenshot_width").and_then(Value::as_u64) {
         c.screenshot_width = (v as u32).clamp(320, 2560);
