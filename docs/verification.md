@@ -650,3 +650,32 @@ follows the border radius.
 - **logo.svg fix**: docs/assets/logo.svg was still the old blue/purple gradient (last touched in
   0.6.0 but not updated) → replaced with the current ink+sky-blue mark.
 - 83 tests (52 core + 4 SSE + 6 MCP + 9 platform + 12 UI-state); clippy clean 3 targets.
+
+
+---
+
+## 24. Re-verification pass (2026-12-17 evening, after 0.12.0)
+
+Prompted by "has everything been verified?". Filled the gaps that were unit-test-only:
+
+- **screen watch, live preview**: watch off → screen.rev stays 1; `watch_interval_ms=500` →
+  rev 1→4→8 over 6 s with no manual /api/observe; back to 0 → rev 9 then stops.
+- **screen watch, auto task**: `watch_instruction = "say watch trigger works"` + interval 500 →
+  a natural screen change (rev 11) started t3 → done, `fast path: say`. Reset to 0/"" after.
+- **early action on partial voice**: `say` → /tmp/vcopy.wav → `CANOPY_VOICE_INPUT_FILE` →
+  POST /api/voice → `text "Copy."`, `early "Copy."` in ~1 s → t4 goal `Copy.` done,
+  `fast path: copy` (clipboard saved and restored).
+- **Keychain settings save**: POST /api/config `{model:{api_key:…}}` → response
+  config.model.api_key_set true; config.toml `api_key = ""`, grep for the raw key = 0 hits;
+  `security find-generic-password -s canopy -a model -w` still returns it; state api_key_set true.
+- **DMG**: hdiutil attach → Applications + Canopy.app; PlistBuddy
+  CFBundleShortVersionString = 0.12.0; detach ok.
+- **real model loop after 0.12**: `canopy run --policy dry_run --max-steps 1` with qwen4-max →
+  1 step, 1 image, done summary (described the screen) — prompt/budget changes still work.
+- **plugin install**: `bash -n plugin/install_plugin.sh` ok; HOME=/tmp/fakehome-plugin
+  install claude → SKILL.md + mcp_config.json copied.
+- **cold start**: after quitting, `open dist/Canopy.app` → ui 0.12.0 idle, api_key_set true
+  (from Keychain), bar on a random port.
+- Still not verified (see §9): real microphone capture path (avfoundation permission),
+  Windows/Linux runtime, multi-display / Intel / other macOS versions, long-horizon 10+ step
+  tasks, adversarial safety cases.
