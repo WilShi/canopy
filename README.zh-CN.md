@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-81%20offline-informational.svg)](#验证)
+[![Tests](https://img.shields.io/badge/tests-83%20offline-informational.svg)](#验证)
 
 **截图 → 规划 → 执行 → 再截图**，一轮一轮来。简单命令完全不经过模型；有风险的动作要过一道确定性闸门。全程流式：模型还在写第二行，第一个点击就已经落下去了。
 
@@ -30,6 +30,8 @@
 > **0.2.1 新增** —— 模型现在知道 Canopy 自己的设置、命令和快捷键（可以问它怎么改模型）；浮条修了实测里发现的交互问题：任务完成后焦点回到输入框、切过 App 后第一次点击不再被吞、watch 面板截图会刷新、没配 API key 会有提示。
 >
 > **0.2.2 新增** —— 一堆可调的延迟/成本开关：`model.thinking`（默认 `low`）、`screenshot_width`（默认 1024）、`model.max_tokens` 512、self-knowledge 只在相关时注入、更紧的输出约束、更多 fast path；完整[配置参考](docs/configuration.md)。
+>
+> **0.12.0 新增** —— 最后几个小项：**partial 早动作**（语音说到一半、安全 fast-path 已命中就立即执行）、**MCP over HTTP**（`canopy mcp --http 8797 [--token …]`，9 个工具，Bearer 鉴权）、**SKILL.md** + `plugin/install_plugin.sh`（Claude Code / Codex）、真正的 **Canopy.app + DMG**（`scripts/package_app.sh`：launcher、AppIcon.icns、ad-hoc 签名）。还修了 README 里那份旧蓝紫渐变 `logo.svg`（换回 ink logo）。
 >
 > **0.11.0 新增** —— 对齐补齐：**`shell "命令"`**（sh -c，20 秒超时，review 会先问）、**`highlight X Y [文字]`**（屏幕上的瞬时圆环 + 标签 overlay）、**长上下文预算**（`context_budget_tokens` 默认 60k，历史 30 步 / 3 张截图，超了丢最旧）、**连续屏幕监听**（`watch_interval_ms` + `watch_instruction`）、设置页保存的 key 走 **macOS Keychain**、还有 `canopy history --search`。
 >
@@ -262,6 +264,13 @@ canopy history            # 最近 15 条（最新在前）
 canopy history --limit 50
 ```
 
+## Canopy.app 与 DMG
+
+`bash scripts/package_app.sh` 会用 release 二进制（`canopy-cli`、`canopy-bar`、`canopy-overlay`、
+`AppIcon.icns` 和一个 launcher）组装 `dist/Canopy.app`，并生成拖到 Applications 的 DMG：
+`dist/Canopy-<version>-macOS-arm64.dmg`。双击 Canopy.app 会在随机本地端口启动 `canopy ui` 并显示浮条。
+只有 ad-hoc 签名——首次启动被 Gatekeeper 拦住时右键 → 打开。
+
 ## 配置
 
 每个开关都能用命令行参数、环境变量或 TOML 配置文件设置（优先级：命令行 > 环境变量 >
@@ -398,6 +407,18 @@ review 模式下 CLI 在终端问你（`[y] 批准 · [n] 拒绝 · [s] 停止`�
 ## MCP：让别的 agent 驱动 Canopy
 
 `canopy mcp` 是 stdio JSON-RPC 2.0 的 MCP server，任何 MCP 客户端都能加：
+
+Claude Code / Codex 的 skill 在 [`plugin/canopy-computer-use/SKILL.md`](plugin/canopy-computer-use/SKILL.md)
+（`plugin/install_plugin.sh claude|codex|all` 会复制过去）。
+
+HTTP 传输（可选 Bearer token）：
+
+```bash
+canopy mcp --http 8797 --token $CANOPY_MCP_TOKEN
+curl -s -X POST http://127.0.0.1:8797/mcp -H 'Authorization: Bearer '$CANOPY_MCP_TOKEN \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
 
 ```bash
 claude mcp add canopy -- /path/to/canopy mcp

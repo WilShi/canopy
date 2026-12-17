@@ -114,6 +114,7 @@ fn handle(state: &Arc<UiState>, mut request: Request) {
                     "ok": true,
                     "text": text,
                     "auto_send": state.cfg().voice.auto_send,
+                    "early": state.voice_early(),
                 })),
                 Err(e) => json_body(json!({ "ok": false, "error": e })),
             },

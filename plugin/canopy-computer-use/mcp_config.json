@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "canopy": {
+      "command": "canopy",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}

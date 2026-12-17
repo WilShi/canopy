@@ -99,8 +99,15 @@ enum Cmd {
         #[arg(long)]
         search: Option<String>,
     },
-    /// Start the MCP server on stdin/stdout.
-    Mcp,
+    /// Start the MCP server (stdio by default; --http PORT serves JSON-RPC over HTTP).
+    Mcp {
+        /// Serve HTTP on this port instead of stdio.
+        #[arg(long)]
+        http: Option<u16>,
+        /// Require this bearer token for HTTP requests (or CANOPY_MCP_TOKEN).
+        #[arg(long)]
+        token: Option<String>,
+    },
     /// Open the desktop UI: live screen, activity feed, confirmations.
     Ui {
         /// Port for the local UI server (0 = pick a free port).
@@ -191,7 +198,7 @@ fn main() {
         Cmd::Act { commands } => cmd_act(&cfg, commands),
         Cmd::Talk { seconds, once } => cmd_talk(&cfg, *seconds, *once),
         Cmd::History { limit, search } => cmd_history(*limit, search.as_deref()),
-        Cmd::Mcp => cmd_mcp(&cfg),
+        Cmd::Mcp { http, token } => cmd_mcp(&cfg, *http, token.as_deref()),
         Cmd::Ui {
             port,
             no_open,
@@ -712,10 +719,19 @@ fn open_ui_window(port: u16) {
     }
 }
 
-fn cmd_mcp(cfg: &Config) -> Result<()> {
+fn cmd_mcp(cfg: &Config, http: Option<u16>, token: Option<&str>) -> Result<()> {
     let platform: Arc<dyn Platform> = Arc::new(platform_for(cfg));
     let state = ServerState::new(cfg.clone(), platform);
-    canopy_mcp::serve_stdio(state)
+    match http {
+        Some(port) => {
+            let token = token
+                .map(|s| s.to_string())
+                .or_else(|| std::env::var("CANOPY_MCP_TOKEN").ok())
+                .filter(|s| !s.is_empty());
+            canopy_mcp::serve_http(state, port, token)
+        }
+        None => canopy_mcp::serve_stdio(state),
+    }
 }
 
 fn cmd_doctor(cfg: &Config) -> Result<()> {

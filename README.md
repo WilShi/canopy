@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-81%20offline-informational.svg)](#verification)
+[![Tests](https://img.shields.io/badge/tests-83%20offline-informational.svg)](#verification)
 
 **Screenshot → plan → act → screenshot**, in a loop. Simple commands never touch a model. Risky actions go through a deterministic gate. Everything streams, so the first click fires while the model is still writing the second command.
 
@@ -30,6 +30,8 @@
 > **New in 0.2.1** — the model now knows Canopy's own settings, commands and shortcuts (ask it how to change the model), and the bar fixes the UX issues from a live trial: focus returns to the input after a task, the first click after switching apps is no longer swallowed, the watch pane refreshes its screenshot, and missing API keys show a hint.
 >
 > **New in 0.2.2** — latency knobs you can tune: `model.thinking` (default `low`), `screenshot_width` (default 1024), `model.max_tokens` 512, self-knowledge only when relevant, tighter output guidance, more fast-path shortcuts — full [configuration reference](docs/configuration.md).
+>
+> **New in 0.12.0** — the last small items: **early action on partial voice** (a safe fast-path intent runs while you are still speaking), **MCP over HTTP** (`canopy mcp --http 8797 [--token …]`, 9 tools, bearer auth), a **SKILL.md** + `plugin/install_plugin.sh` for Claude Code / Codex, and a real **Canopy.app + DMG** (`scripts/package_app.sh`: launcher, AppIcon.icns, ad-hoc signed). Also fixed the stale blue-gradient `logo.svg` (README now shows the ink logo).
 >
 > **New in 0.11.0** — parity pass: **`shell "command"`** (sh -c, 20s timeout, review asks), **`highlight X Y [text]`** (transient ring + label overlay), **long-context budget** (`context_budget_tokens` 60k default, history 30 steps / 3 screenshots, drops oldest to fit), **continuous screen watch** (`watch_interval_ms` + `watch_instruction`), **macOS Keychain** for keys set in Settings, and `canopy history --search`.
 >
@@ -285,6 +287,14 @@ canopy history            # last 15 tasks (newest first)
 canopy history --limit 50
 ```
 
+## Canopy.app and DMG
+
+`bash scripts/package_app.sh` assembles `dist/Canopy.app` from the release binaries
+(`canopy-cli`, `canopy-bar`, `canopy-overlay`, `AppIcon.icns`, a tiny launcher) and builds a
+drag-to-Applications DMG at `dist/Canopy-<version>-macOS-arm64.dmg`. Double-clicking Canopy.app
+runs `canopy ui` on a free local port and shows the floating bar. Signing is ad-hoc — on first
+launch, right-click → Open if Gatekeeper complains.
+
 ## Configuration
 
 Every knob can be set from a flag, an environment variable, or the TOML config file (in that
@@ -434,6 +444,18 @@ not a global hotkey.
 
 `canopy mcp` is a stdio JSON-RPC 2.0 MCP server. Add it to any MCP client:
 
+A ready-made skill for Claude Code / Codex lives in [`plugin/canopy-computer-use/SKILL.md`](plugin/canopy-computer-use/SKILL.md)
+(`plugin/install_plugin.sh claude|codex|all` copies it).
+
+HTTP transport (optional bearer token):
+
+```bash
+canopy mcp --http 8797 --token $CANOPY_MCP_TOKEN
+curl -s -X POST http://127.0.0.1:8797/mcp -H 'Authorization: Bearer '$CANOPY_MCP_TOKEN \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
 ```bash
 claude mcp add canopy -- /path/to/canopy mcp
 ```
@@ -461,12 +483,12 @@ presses keys. A worked example is in [examples/README.md](examples/README.md).
 
 ## Verification
 
-All claims in this README were exercised on 2026-12-16; the full report is
+All claims in this README were exercised on 2026-12-17; the full report is
 [docs/verification.md](docs/verification.md).
 
 | Check | Result |
 |---|---|
-| `cargo test --workspace` — 40 core + 4 SSE-loop + 6 MCP + 5 platform + 5 UI-state | **60 / 60 pass** |
+| `cargo test --workspace` — 52 core + 4 SSE-loop + 6 MCP + 9 platform + 12 UI-state | **83 / 83 pass** |
 | `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` | clean |
 | Real macOS input against the sandbox page — click, double-click, right-click, CJK typing, Enter, scroll, drag | **8 / 8 pass** |
 | `open_url` / `open_app` / `wait` | pass |

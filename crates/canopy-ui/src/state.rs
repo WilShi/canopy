@@ -151,6 +151,8 @@ pub struct UiState {
     pub cancel: CancelFlag,
     /// Live partial transcript while a streaming voice clip is being recorded.
     pub voice_partial: Mutex<Option<String>>,
+    /// The partial text that already fired an early fast-path action (if any).
+    pub voice_early: Mutex<Option<String>>,
     task_seq: AtomicU64,
     port: AtomicU16,
 }
@@ -263,6 +265,7 @@ impl UiState {
             confirm: Arc::new(ConfirmSlot::new()),
             cancel: CancelFlag::new(),
             voice_partial: Mutex::new(None),
+            voice_early: Mutex::new(None),
             task_seq: AtomicU64::new(0),
             port: AtomicU16::new(8796),
         })
@@ -713,12 +716,43 @@ impl UiState {
     pub fn voice_once(self: &Arc<Self>) -> std::result::Result<String, String> {
         let cfg = self.cfg();
         *self.voice_partial.lock().unwrap() = None;
+        *self.voice_early.lock().unwrap() = None;
         let st = self.clone();
+        let mut early: Option<String> = None;
         let res = canopy_core::voice::listen_streaming(&cfg, |partial| {
             *st.voice_partial.lock().unwrap() = Some(partial.to_string());
+            if early.is_none() && st.try_early_voice_action(partial) {
+                early = Some(partial.to_string());
+                *st.voice_early.lock().unwrap() = early.clone();
+            }
         });
         *self.voice_partial.lock().unwrap() = None;
         res.map_err(|e| format!("{e:#}"))
+    }
+
+    /// Early action: when a partial voice transcript already matches a safe
+    /// fast-path intent (and the gate would run it under the current policy),
+    /// start it immediately instead of waiting for the final transcript.
+    pub fn try_early_voice_action(self: &Arc<Self>, partial: &str) -> bool {
+        let cfg = self.cfg();
+        if cfg.no_fast_path || self.is_busy() {
+            return false;
+        }
+        let Some(hit) = canopy_core::intent::IntentRouter::new().route(partial) else {
+            return false;
+        };
+        let Some(mode) = canopy_core::policy::PolicyMode::parse(&cfg.policy) else {
+            return false;
+        };
+        let gate = canopy_core::policy::Gate::new(mode).with_extra(cfg.extra_risky_phrases.clone());
+        if !hit.commands.iter().all(|c| gate.decide(c).execute) {
+            return false;
+        }
+        self.start_task(partial, None, None).is_ok()
+    }
+
+    pub fn voice_early(&self) -> Option<String> {
+        self.voice_early.lock().unwrap().clone()
     }
 
     pub fn snapshot(&self) -> Value {
@@ -844,6 +878,38 @@ mod tests {
         assert_eq!(t["status"], "done");
         assert!(!t["events"].as_array().unwrap().is_empty());
         assert_eq!(v["status"], "done");
+    }
+
+    #[test]
+    fn early_voice_action_fires_for_safe_fast_path_in_review() {
+        let cfg = Config {
+            policy: "review".into(),
+            ..Config::default()
+        };
+        let st = UiState::new(cfg, Arc::new(canopy_core::platform::NullPlatform));
+        assert!(st.try_early_voice_action("scroll down"));
+        for _ in 0..200 {
+            if !st.is_busy() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let tasks = st.tasks.lock().unwrap();
+        let t = tasks.last().unwrap();
+        assert_eq!(t.status, "done");
+        assert!(t.summary.contains("fast path"), "{}", t.summary);
+        assert_eq!(tasks.len(), 1);
+    }
+
+    #[test]
+    fn early_voice_action_does_not_run_in_dry_run() {
+        let cfg = Config {
+            policy: "dry_run".into(),
+            ..Config::default()
+        };
+        let st = UiState::new(cfg, Arc::new(canopy_core::platform::NullPlatform));
+        assert!(!st.try_early_voice_action("scroll down"));
+        assert!(st.tasks.lock().unwrap().is_empty());
     }
 
     #[test]

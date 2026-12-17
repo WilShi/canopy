@@ -620,3 +620,33 @@ follows the border radius.
   round-trip test when available. Manual: `security add-generic-password …` round trip ✓.
 - **history --search**: `canopy history --search scroll` filters goal/summary.
 - 81 tests (52 core + 4 SSE + 6 MCP + 9 platform + 10 UI-state); clippy clean (3 targets).
+
+
+---
+
+## 23. Final pass: early action, MCP HTTP, SKILL.md, Canopy.app + DMG (0.12.0)
+
+- **Early action on partial voice**: `UiState::try_early_voice_action(partial)` routes the partial
+  through `IntentRouter` and only fires when every command passes `Gate::decide(...).execute`
+  under the current policy (review + fast path). It calls `start_task(partial)` immediately, stores
+  `voice.early`; `/api/voice` returns `early`, and the bar skips auto_send when the final
+  transcript equals the early one. Tests: fires in review (scroll down → done fast path), does NOT
+  fire in dry_run.
+- **MCP over HTTP**: `canopy-mcp/src/http.rs` — tiny_http POST /mcp JSON-RPC (single or batch),
+  202 for notifications, optional `Authorization: Bearer` (401 + WWW-Authenticate), GET health
+  card. CLI: `canopy mcp --http 8797 --token …` (`CANOPY_MCP_TOKEN`).
+  E2E: health JSON; no-token → 401; initialize → serverInfo canopy/0.11.0 + tools capability;
+  tools/list → 9 tools; notification → 202.
+- **SKILL.md + plugin**: `plugin/canopy-computer-use/SKILL.md` (frontmatter + tools + workflow +
+  safety + grammar), `mcp_config.json`, `plugin/install_plugin.sh claude|codex|all`.
+- **Canopy.app + DMG**: `scripts/package_app.sh` → `dist/Canopy.app` (Canopy launcher, canopy-cli,
+  canopy-bar, canopy-overlay, AppIcon.icns, Info.plist LSUIElement, ad-hoc codesign) and
+  `dist/Canopy-0.11.0-macOS-arm64.dmg`. The icon was rendered from the ink logo via headless
+  Chrome (transparent corners) → iconutil. E2E: `open dist/Canopy.app` → canopy-cli listening on
+  a free port (52646), bar spawned, state 0.11.0; after storing the key in Keychain, relaunch →
+  api_key_set true. Bar stayed alive.
+  - found + fixed: case-insensitive FS collision (launcher `Canopy` overwrote `canopy` binary) →
+    binary renamed `canopy-cli`.
+- **logo.svg fix**: docs/assets/logo.svg was still the old blue/purple gradient (last touched in
+  0.6.0 but not updated) → replaced with the current ink+sky-blue mark.
+- 83 tests (52 core + 4 SSE + 6 MCP + 9 platform + 12 UI-state); clippy clean 3 targets.

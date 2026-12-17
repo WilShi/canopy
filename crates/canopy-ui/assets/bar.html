@@ -326,7 +326,11 @@ async function startVoice() {
     $('goal').value = j.text;
     $('goal').focus();
     render();
-    if (j.auto_send) { startRun(); return; }
+    if (j.auto_send) {
+      // If the same utterance already ran as an early fast-path action, don't run it twice.
+      var same = j.early && String(j.early).trim().toLowerCase() === String(j.text).trim().toLowerCase();
+      if (!same) { startRun(); return; }
+    }
   } else {
     voiceError = (j && j.error) || canopyT('voice input failed');
   }

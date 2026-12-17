@@ -12,4 +12,6 @@
 
 pub mod server;
 
+pub mod http;
+pub use http::serve_http;
 pub use server::{serve_stdio, ServerState};
