@@ -679,3 +679,15 @@ Prompted by "has everything been verified?". Filled the gaps that were unit-test
 - Still not verified (see §9): real microphone capture path (avfoundation permission),
   Windows/Linux runtime, multi-display / Intel / other macOS versions, long-horizon 10+ step
   tasks, adversarial safety cases.
+
+
+---
+
+## 25. Install + Dock-quit fix (0.12.1)
+
+- Installed `dist/Canopy.app` → `/Applications/Canopy.app` (ditto), `open` → ui 0.12.0 on a
+  random port, bar spawned, api_key_set true; `canopy doctor` all OK (screen, accessibility,
+  say, display, ffmpeg, key set).
+- Fix: quitting the bar via Dock → Quit (a Quit AppleEvent — previously left `canopy-cli`
+  running) now POSTs `/api/quit` in `applicationWillTerminate:`, so the server stops too.
+  Verified: `osascript -e 'tell application "canopy-bar" to quit'` → both processes gone.

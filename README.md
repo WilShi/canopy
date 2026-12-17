@@ -31,6 +31,8 @@
 >
 > **New in 0.2.2** — latency knobs you can tune: `model.thinking` (default `low`), `screenshot_width` (default 1024), `model.max_tokens` 512, self-knowledge only when relevant, tighter output guidance, more fast-path shortcuts — full [configuration reference](docs/configuration.md).
 >
+> **0.12.1** — fix: quitting the bar from the Dock (Quit AppleEvent) now also stops the background UI server.
+>
 > **New in 0.12.0** — the last small items: **early action on partial voice** (a safe fast-path intent runs while you are still speaking), **MCP over HTTP** (`canopy mcp --http 8797 [--token …]`, 9 tools, bearer auth), a **SKILL.md** + `plugin/install_plugin.sh` for Claude Code / Codex, and a real **Canopy.app + DMG** (`scripts/package_app.sh`: launcher, AppIcon.icns, ad-hoc signed). Also fixed the stale blue-gradient `logo.svg` (README now shows the ink logo).
 >
 > **New in 0.11.0** — parity pass: **`shell "command"`** (sh -c, 20s timeout, review asks), **`highlight X Y [text]`** (transient ring + label overlay), **long-context budget** (`context_budget_tokens` 60k default, history 30 steps / 3 screenshots, drops oldest to fit), **continuous screen watch** (`watch_interval_ms` + `watch_instruction`), **macOS Keychain** for keys set in Settings, and `canopy history --search`.

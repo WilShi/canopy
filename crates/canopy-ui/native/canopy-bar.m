@@ -243,6 +243,22 @@ static NSImage *canopyMark(CGFloat size, BOOL template) {
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender { return NO; }
 
+// Any way the bar exits (Dock -> Quit, a Quit AppleEvent, ...) should also stop the
+// localhost UI server; otherwise canopy-cli stays behind holding the port.
+- (void)applicationWillTerminate:(NSNotification *)notification {
+    NSString *s = [NSString stringWithFormat:@"%@/api/quit", self.baseURL ?: @"http://127.0.0.1:8796"];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:s]];
+    req.HTTPMethod = @"POST";
+    req.timeoutInterval = 1.0;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    [[NSURLSession sharedSession]
+        dataTaskWithRequest:req
+              completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
+                dispatch_semaphore_signal(sem);
+              }];
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)));
+}
+
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
     [webView evaluateJavaScript:@"document.getElementById('goal').focus();" completionHandler:nil];
 }
