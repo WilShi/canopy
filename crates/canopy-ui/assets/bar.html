@@ -41,6 +41,18 @@
   .sub.ok .txt { color:#1a7a57; }
   .sub.err .txt { color:#b24034; }
 
+  .perm { border-top:1px solid rgba(190,130,30,.3); background:#fbf5e6; padding:10px 14px 12px; color:#4a3c1a; }
+  .perm .perm-head { display:flex; gap:8px; align-items:center; font-size:11px; font-weight:700; margin-bottom:5px; }
+  .perm .perm-head .badge { color:#96620e; font-size:10.5px; letter-spacing:.1em; white-space:nowrap; }
+  .perm .perm-row { display:flex; align-items:center; gap:8px; padding:2px 0; font-size:12px; }
+  .perm .perm-name { flex:1; }
+  .perm .perm-state { font-weight:700; width:14px; }
+  .perm .perm-state.ok { color:#1a8a5e; }
+  .perm .perm-state.no { color:#b24034; }
+  .perm .btn.open { background:#17150f; border:1px solid #17150f; color:#fbf9f3; padding:4px 10px; font-size:11.5px; }
+  .perm .btn.open:disabled { opacity:.3; }
+  .perm .perm-hint { color:#8a7a55; font-size:11px; margin-top:4px; }
+
   .confirm { border-top:1px solid rgba(190,130,30,.3); background:#faf3e2; padding:10px 14px 12px; }
   .confirm .line { display:flex; align-items:center; gap:8px; }
   .confirm .badge { color:#96620e; font-size:10.5px; font-weight:700; letter-spacing:.1em; white-space:nowrap; }
@@ -81,6 +93,12 @@
       <button type="submit" class="runbtn" id="runBtn" title="Run (Enter)">Run</button>
     </form>
     <div id="sub" class="sub hidden"><span class="step" id="subStep"></span><span class="txt" id="subText"></span></div>
+    <div id="perm" class="perm hidden">
+      <div class="perm-head"><span class="badge">⚠ SETUP</span><span id="permTitle">First run: two macOS permissions are needed</span></div>
+      <div class="perm-row"><span class="perm-name">Screen Recording</span><span class="perm-state" id="permScreenState"></span><button class="btn open" id="permScreenBtn" type="button">Open Settings</button></div>
+      <div class="perm-row"><span class="perm-name">Accessibility</span><span class="perm-state" id="permAxState"></span><button class="btn open" id="permAxBtn" type="button">Open Settings</button></div>
+      <div class="perm-hint" id="permHint"></div>
+    </div>
     <div id="confirm" class="confirm hidden">
       <div class="line">
         <span class="badge">⚠ NEEDS YOUR OK</span>
@@ -107,6 +125,7 @@ var S = null;
 var showPanel = false;
 var voiceBusy = false;
 var voiceError = '';
+var permOpened = false;
 var stateFails = 0;
 var lastShotRev = -1;
 var prevStatus = '';
@@ -171,6 +190,41 @@ function syncSize() {
   if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.canopy) {
     window.webkit.messageHandlers.canopy.postMessage({ type: 'size', h: h });
   }
+}
+
+function permMissing() {
+  if (!S || !S.permissions) return [];
+  var m = [];
+  if (!S.permissions.screen_recording) m.push('screen_recording');
+  if (!S.permissions.accessibility) m.push('accessibility');
+  return m;
+}
+
+function renderPerm() {
+  var p = S && S.permissions;
+  var el = $('perm');
+  var missing = permMissing();
+  if (!p || !missing.length) { el.classList.add('hidden'); permOpened = false; return; }
+  el.classList.remove('hidden');
+  var okS = !!p.screen_recording, okA = !!p.accessibility;
+  $('permScreenState').textContent = okS ? '✓' : '✗';
+  $('permScreenState').className = 'perm-state ' + (okS ? 'ok' : 'no');
+  $('permAxState').textContent = okA ? '✓' : '✗';
+  $('permAxState').className = 'perm-state ' + (okA ? 'ok' : 'no');
+  $('permScreenBtn').disabled = okS;
+  $('permAxBtn').disabled = okA;
+  $('permTitle').textContent = canopyT('First run: two macOS permissions are needed');
+  $('permHint').textContent = permOpened
+    ? canopyT('Settings opened — turn on Canopy in the list, then come back; this panel updates by itself.')
+    : canopyT('These permissions are asked once — after that Canopy just works.');
+}
+
+async function openPermission(which) {
+  permOpened = true;
+  try {
+    await fetch('/api/permissions/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ which: which }) });
+  } catch (e) {}
+  renderPerm();
 }
 
 function render() {
@@ -251,6 +305,7 @@ function render() {
     }
   }
 
+  renderPerm();
   syncSize();
   if (window.canopyTranslateDom) canopyTranslateDom(document.body);
 }
@@ -290,6 +345,8 @@ async function refresh() {
 async function startRun() {
   var goal = $('goal').value.trim();
   if (!goal || (S && (S.status === 'running' || S.status === 'waiting_confirmation'))) return;
+  var missing = permMissing();
+  if (missing.length) { openPermission(missing[0]); return; }
   try {
     await api('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goal: goal, policy: S && S.policy ? S.policy : 'review' }) });
     await refresh();
@@ -353,6 +410,8 @@ window.canopyQuit = quitCanopy;
 
 document.addEventListener('DOMContentLoaded', function () {
   $('micBtn').addEventListener('click', startVoice);
+  $('permScreenBtn').addEventListener('click', function () { openPermission('screen_recording'); });
+  $('permAxBtn').addEventListener('click', function () { openPermission('accessibility'); });
   $('settingsBtn').addEventListener('click', openSettings);
   $('quitBtn').addEventListener('click', quitCanopy);
   $('form').addEventListener('submit', function (ev) { ev.preventDefault(); startRun(); });

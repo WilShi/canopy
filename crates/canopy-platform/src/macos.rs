@@ -19,6 +19,24 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGPreflightScreenCaptureAccess() -> bool;
+}
+
+#[link(name = "ApplicationServices", kind = "framework")]
+extern "C" {
+    fn AXIsProcessTrusted() -> u8;
+}
+
+/// Live TCC permission state for this process (never prompts).
+pub fn permission_status() -> crate::permissions::PermissionStatus {
+    crate::permissions::PermissionStatus {
+        screen_recording: unsafe { CGPreflightScreenCaptureAccess() },
+        accessibility: unsafe { AXIsProcessTrusted() != 0 },
+    }
+}
+
 static CAPTURE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -200,55 +218,27 @@ JSON.stringify(out);
     pub fn doctor_report(&self) -> Vec<(String, bool, String)> {
         let mut out = Vec::new();
 
-        // Screen recording: the real test is whether screencapture produces an image.
-        let probe = Self::captured_dir().join("doctor-probe.png");
-        let _ = std::fs::remove_file(&probe);
-        let sc = OsCommand::new("/usr/sbin/screencapture")
-            .args(["-x", "-t", "png"])
-            .arg(&probe)
-            .output();
-        let screen_ok = match &sc {
-            Ok(o) if o.status.success() => {
-                probe.metadata().map(|m| m.len() > 1024).unwrap_or(false)
-            }
-            _ => false,
-        };
+        // Screen recording: the CoreGraphics preflight is the authoritative answer
+        // for *this* process. screencapture exits 0 with wallpaper-only output when
+        // the permission is missing, so file size is not a reliable probe.
+        let perms = crate::permissions::status();
+        let screen_ok = perms.screen_recording;
         let detail = if screen_ok {
-            format!(
-                "screencapture wrote {} KB",
-                probe.metadata().map(|m| m.len() / 1024).unwrap_or(0)
-            )
+            "CGPreflightScreenCaptureAccess = true".to_string()
         } else {
-            let err = match &sc {
-                Ok(o) => String::from_utf8_lossy(&o.stderr).trim().to_string(),
-                Err(e) => e.to_string(),
-            };
-            format!(
-                "screencapture failed — grant Screen Recording in System Settings (stderr: {err})"
-            )
+            "not granted — System Settings → Privacy & Security → Screen & System Audio Recording"
+                .to_string()
         };
-        let _ = std::fs::remove_file(&probe);
         out.push(("screen recording".into(), screen_ok, detail));
 
-        // Accessibility: AXIsProcessTrusted through JXA.
-        let ax = OsCommand::new("/usr/bin/osascript")
-            .args([
-                "-l",
-                "JavaScript",
-                "-e",
-                r#"ObjC.import("ApplicationServices"); $.AXIsProcessTrusted()"#,
-            ])
-            .output();
-        let ax_ok = ax
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "true")
-            .unwrap_or(false);
+        let ax_ok = perms.accessibility;
         out.push((
             "accessibility (input synthesis)".into(),
             ax_ok,
             if ax_ok {
                 "AXIsProcessTrusted = true".into()
             } else {
-                "grant Accessibility in System Settings → Privacy & Security".into()
+                "not granted — System Settings → Privacy & Security → Accessibility".into()
             },
         ));
 

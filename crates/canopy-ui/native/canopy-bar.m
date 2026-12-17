@@ -124,6 +124,23 @@ static NSImage *canopyMark(CGFloat size, BOOL template) {
     [appMenu addItem:q];
     appItem.submenu = appMenu;
     [menubar addItem:appItem];
+
+    // Edit menu: without it AppKit has no key equivalents for ⌘C / ⌘V / ⌘A / ⌘Z
+    // inside the WKWebView — the keys just beep. nil targets go down the responder
+    // chain to the focused web view.
+    NSMenuItem *editItem = [[NSMenuItem alloc] initWithTitle:@"Edit" action:nil keyEquivalent:@""];
+    NSMenu *editMenu = [[NSMenu alloc] initWithTitle:@"Edit"];
+    [editMenu addItemWithTitle:@"Undo" action:@selector(undo:) keyEquivalent:@"z"];
+    NSMenuItem *redo = [editMenu addItemWithTitle:@"Redo" action:@selector(redo:) keyEquivalent:@"z"];
+    redo.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+    [editMenu addItem:[NSMenuItem separatorItem]];
+    [editMenu addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
+    [editMenu addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
+    [editMenu addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
+    [editMenu addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
+    editItem.submenu = editMenu;
+    [menubar addItem:editItem];
+
     NSApp.mainMenu = menubar;
 }
 

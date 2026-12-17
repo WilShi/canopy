@@ -10,6 +10,7 @@ authors.workspace = true
 
 [dependencies]
 canopy-core.workspace = true
+canopy-platform.workspace = true
 canopy-mcp.workspace = true
 anyhow.workspace = true
 serde.workspace = true

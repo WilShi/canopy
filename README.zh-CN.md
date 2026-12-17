@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-83%20offline-informational.svg)](#验证)
+[![Tests](https://img.shields.io/badge/tests-85%20offline-informational.svg)](#验证)
 
 **截图 → 规划 → 执行 → 再截图**，一轮一轮来。简单命令完全不经过模型；有风险的动作要过一道确定性闸门。全程流式：模型还在写第二行，第一个点击就已经落下去了。
 
@@ -30,6 +30,8 @@
 > **0.2.1 新增** —— 模型现在知道 Canopy 自己的设置、命令和快捷键（可以问它怎么改模型）；浮条修了实测里发现的交互问题：任务完成后焦点回到输入框、切过 App 后第一次点击不再被吞、watch 面板截图会刷新、没配 API key 会有提示。
 >
 > **0.2.2 新增** —— 一堆可调的延迟/成本开关：`model.thinking`（默认 `low`）、`screenshot_width`（默认 1024）、`model.max_tokens` 512、self-knowledge 只在相关时注入、更紧的输出约束、更多 fast path；完整[配置参考](docs/configuration.md)。
+>
+> **0.13.0 新增** —— 首次使用体验：浮条加 **Edit 菜单**（⌘C / ⌘V / ⌘A / ⌘Z 输入框里正常了，不再 beep）；**首次权限引导**（缺屏幕录制/辅助功能时浮条显示设置面板 + 「打开设置」，点运行也会直接打开缺的权限）；默认 policy 改为 **auto**（不再每步确认，设置里可切回 review）；app 用**稳定的 designated requirement** 签名，以后重装不再丢 TCC 授权。
 >
 > **0.12.1** —— 修：从 Dock 退出 bar（Quit AppleEvent）现在会把后台 UI server 一起关掉。
 >
@@ -121,7 +123,7 @@ canopy ui --dashboard  # 全页 dashboard（可选，Chrome app 窗口）
 - **⌃⌥Space** 随时显示/隐藏浮条。**Dock 图标**的菜单里有 Settings…（⌘,）、Show/Hide、Quit Canopy（⌘Q）；菜单栏也有一个小项，但 macOS 菜单栏放不下时会隐藏。
 - 浮条是无边框、置顶的 AppKit 面板（不抢焦点，可以拖）。它按内容自动改高度，底边不动。
 - **可以问它关于自己**：system prompt 里带了一段 `About Canopy`（当前模型/策略/配置文件路径、怎么改、命令、快捷键、限制）——问「怎么改模型」它会直接答，不会去翻不存在的设置页。
-- 安全级别就是启动时给的：`--policy review`（默认）、`auto`、`dry_run`（如 `canopy ui --policy auto`）。
+- 安全级别就是启动时给的：`--policy auto`（默认）、`review`、`dry_run`（如 `canopy ui --policy review`）。
 - 还没编译原生浮条时，`canopy ui` 会退回到 dashboard 页面；编译：`bash scripts/build_bar.sh`
   （用 `clang`，不需要 Swift 工具链）。
 
@@ -391,8 +393,8 @@ fail <原因>
 | 模式 | 行为 |
 |---|---|
 | `dry_run` | 只规划、只打印，不动手 |
-| `review`（默认） | 安全动作直接跑；`sensitive` / `dangerous` 的**停下来等你** |
-| `auto` | 全部执行 |
+| `review` | 安全动作直接跑；`sensitive` / `dangerous` 的**停下来等你** |
+| `auto`（默认） | 全部执行 |
 
 分类器看什么：
 

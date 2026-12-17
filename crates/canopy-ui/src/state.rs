@@ -796,6 +796,7 @@ impl UiState {
             })
         });
 
+        let perms = canopy_platform::permissions::status();
         json!({
             "version": env!("CARGO_PKG_VERSION"),
             "status": status,
@@ -818,6 +819,11 @@ impl UiState {
             "confirm": confirm,
             "current_task": cur,
             "tasks": tasks_json,
+            "permissions": json!({
+                "screen_recording": perms.screen_recording,
+                "accessibility": perms.accessibility,
+                "all_ok": perms.all_ok(),
+            }),
         })
     }
 }

@@ -179,7 +179,7 @@ impl Default for Config {
         Config {
             model: ModelSettings::default(),
             voice: VoiceSettings::default(),
-            policy: "review".to_string(),
+            policy: "auto".to_string(),
             max_steps: DEFAULT_MAX_STEPS,
             history_steps: 30,
             history_images: 3,

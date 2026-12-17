@@ -43,7 +43,7 @@ window chrome. It sits at the bottom centre of the screen, stays out of your way
 | Watch what it is doing | the **▾** button unfolds a 210 pt screenshot + the event feed inside the bar |
 | Quit Canopy | **⏻** in the bar, **⌘Q**, or the Dock icon menu → *Quit Canopy* — stops the bar **and** the UI server |
 | Settings | **⚙** in the bar (opens `/settings` in a chromeless Chrome app window), or the Dock menu → *Settings…* (⌘,) |
-| Policy | the flag you started with: `canopy ui --policy review\|auto\|dry_run` (default `review`) |
+| Policy | the flag you started with: `canopy ui --policy review\|auto\|dry_run` (default `auto`) |
 
 The bar is a borderless, always-on-top `NSPanel` hosting a `WKWebView` on `/bar`; it grows
 upward as its content grows (the page posts its height), does not steal focus when you click

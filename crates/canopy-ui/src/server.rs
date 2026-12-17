@@ -76,6 +76,14 @@ fn handle(state: &Arc<UiState>, mut request: Request) {
                 state.snapshot().to_string().into_bytes(),
             ),
             "/api/screen.jpg" => screen_jpeg(state),
+            "/api/permissions" => {
+                let p = canopy_platform::permissions::status();
+                json_body(json!({
+                    "screen_recording": p.screen_recording,
+                    "accessibility": p.accessibility,
+                    "all_ok": p.all_ok(),
+                }))
+            }
             _ => not_found(),
         }
     } else if method == Method::Post {
@@ -118,6 +126,18 @@ fn handle(state: &Arc<UiState>, mut request: Request) {
                 })),
                 Err(e) => json_body(json!({ "ok": false, "error": e })),
             },
+            "/api/permissions/open" => {
+                let v: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+                let which = v
+                    .get("which")
+                    .and_then(Value::as_str)
+                    .unwrap_or("screen_recording");
+                if canopy_platform::permissions::open_settings_pane(which) {
+                    json_body(json!({ "ok": true, "which": which }))
+                } else {
+                    err_body(500, "could not open System Settings")
+                }
+            }
             "/api/observe" => match state.observe_now() {
                 Ok(()) => json_body(json!({ "ok": true })),
                 Err(e) => json_body(json!({ "ok": false, "error": e.to_string() })),

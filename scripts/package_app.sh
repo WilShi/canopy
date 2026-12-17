@@ -52,8 +52,17 @@ exec "$DIR/canopy-cli" ui "$@"
 EOF
 chmod +x "$APP/Contents/MacOS/Canopy"
 
+# Sign inside-out with a stable designated requirement (identifier only) so macOS
+# TCC grants (Screen Recording / Accessibility) survive future rebuilds. A plain
+# ad-hoc signature gets a cdhash-only requirement that changes on every build.
 if command -v codesign >/dev/null 2>&1; then
-  codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
+  REQ='=designated => identifier "com.wilshi.canopy"'
+  for bin in canopy-cli canopy-bar canopy-overlay; do
+    codesign --force --sign - --identifier com.wilshi.canopy --requirements "$REQ" \
+      "$APP/Contents/MacOS/$bin" >/dev/null 2>&1 || true
+  done
+  codesign --force --sign - --identifier com.wilshi.canopy --requirements "$REQ" \
+    "$APP" >/dev/null 2>&1 || true
 fi
 
 mkdir -p "$STAGE"

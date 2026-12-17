@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-83%20offline-informational.svg)](#verification)
+[![Tests](https://img.shields.io/badge/tests-85%20offline-informational.svg)](#verification)
 
 **Screenshot → plan → act → screenshot**, in a loop. Simple commands never touch a model. Risky actions go through a deterministic gate. Everything streams, so the first click fires while the model is still writing the second command.
 
@@ -30,6 +30,8 @@
 > **New in 0.2.1** — the model now knows Canopy's own settings, commands and shortcuts (ask it how to change the model), and the bar fixes the UX issues from a live trial: focus returns to the input after a task, the first click after switching apps is no longer swallowed, the watch pane refreshes its screenshot, and missing API keys show a hint.
 >
 > **New in 0.2.2** — latency knobs you can tune: `model.thinking` (default `low`), `screenshot_width` (default 1024), `model.max_tokens` 512, self-knowledge only when relevant, tighter output guidance, more fast-path shortcuts — full [configuration reference](docs/configuration.md).
+>
+> **New in 0.13.0** — first-run UX: the bar has an **Edit menu** (⌘C / ⌘V / ⌘A / ⌘Z work in the input instead of beeping), a **first-run permission panel** (Screen Recording / Accessibility with one-click “Open Settings”; Run opens the missing pane), the default policy is now **auto** (no per-action confirmations — `review` is still in Settings), and the app is signed with a **stable designated requirement** so macOS TCC grants survive rebuilds.
 >
 > **0.12.1** — fix: quitting the bar from the Dock (Quit AppleEvent) now also stops the background UI server.
 >
@@ -130,8 +132,8 @@ canopy ui --dashboard  # the full-page dashboard in a Chrome app window (optiona
 - The bar is a borderless, always-on-top AppKit panel (does not steal focus, drag it by its
   background). It resizes itself to its content and remembers its bottom edge.
 - **Ask it about itself**: the system prompt carries an `About Canopy` block (current model/policy/config path, how to change them, commands, shortcuts, limits) — "how do I change the model?" is answered directly, with no clicking around.
-- The safety level is the one you launched with: `--policy review` (default), `auto` or `dry_run`
-  (e.g. `canopy ui --policy auto`).
+- The safety level is the one you launched with: `--policy auto` (default), `review` or `dry_run`
+  (e.g. `canopy ui --policy review`).
 - When the bar is not built, `canopy ui` falls back to the dashboard page; build the native
   helper with `bash scripts/build_bar.sh` (uses `clang`, no Swift toolchain needed).
 
@@ -426,8 +428,8 @@ No speed claim larger than that. A model round is one screenshot + one LLM strea
 | Mode | Behaviour |
 |---|---|
 | `dry_run` | Plan and print, touch nothing |
-| `review` *(default)* | Safe actions run; anything `sensitive` / `dangerous` **waits for you** |
-| `auto` | Everything runs |
+| `review` | Safe actions run; anything `sensitive` / `dangerous` **waits for you** |
+| `auto` *(default)* | Everything runs |
 
 What the classifier looks at:
 
@@ -490,7 +492,7 @@ All claims in this README were exercised on 2026-12-17; the full report is
 
 | Check | Result |
 |---|---|
-| `cargo test --workspace` — 52 core + 4 SSE-loop + 6 MCP + 9 platform + 12 UI-state | **83 / 83 pass** |
+| `cargo test --workspace` — 52 core + 4 SSE-loop + 6 MCP + 11 platform + 12 UI-state | **85 / 85 pass** |
 | `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` | clean |
 | Real macOS input against the sandbox page — click, double-click, right-click, CJK typing, Enter, scroll, drag | **8 / 8 pass** |
 | `open_url` / `open_app` / `wait` | pass |

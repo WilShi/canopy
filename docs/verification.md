@@ -691,3 +691,33 @@ Prompted by "has everything been verified?". Filled the gaps that were unit-test
 - Fix: quitting the bar via Dock → Quit (a Quit AppleEvent — previously left `canopy-cli`
   running) now POSTs `/api/quit` in `applicationWillTerminate:`, so the server stops too.
   Verified: `osascript -e 'tell application "canopy-bar" to quit'` → both processes gone.
+
+
+---
+
+## 26. First-run UX: Edit menu, permission onboarding, auto default, stable signing (0.13.0)
+
+- **Input box beep / ⌘A ⌘C**: the WKWebView had no Edit menu, so AppKit had no key
+  equivalents → NSBeep. Added an Edit menu (Undo/Redo/Cut/Copy/Paste/Select All) to the main
+  menu in canopy-bar.m. Verified via System Events: ⌘V inserts clipboard text in the bar input,
+  ⌘A selects it, ⌘C copies it (sentinel clipboard: SENTINEL-123 → hello select all). Menu bar
+  now shows "Canopy Edit".
+- **Permission probes**: canopy-platform::permissions::status() = CGPreflightScreenCaptureAccess +
+  AXIsProcessTrusted (FFI); GET /api/permissions; POST /api/permissions/open opens the right
+  x-apple.systempreferences pane; snapshot has permissions {screen_recording, accessibility,
+  all_ok}. canopy doctor now uses the preflight (screencapture exits 0 with wallpaper-only
+  output when permission is missing, so file size was a misleading probe).
+- **Bar onboarding**: when permissions are missing the bar renders a 「⚠ 首次设置」 panel with
+  屏幕录制 / 辅助功能 rows (✓/✗ + 打开设置), polled every 400ms; pressing Run is intercepted
+  and opens the missing pane. Seen in screenshots after re-install.
+- **Default policy** review → auto (README/docs updated; config set via POST /api/config).
+- **Stable signing**: package_app.sh signs inside-out (canopy-cli, canopy-bar, canopy-overlay,
+  bundle) with --identifier com.wilshi.canopy --requirements '=designated => identifier
+  "com.wilshi.canopy"'. codesign --verify --deep --strict passes; requirement is identifier-only
+  (was cdhash-only) so TCC grants survive rebuilds.
+  After the re-install the old grants no longer match (expected): /api/permissions reports
+  screen_recording false / accessibility false; System Settings shows the switches ON but the
+  code requirement differs (tccd: Failed to match existing code requirement). The onboarding
+  walk-through re-grants: toggling triggers the 隐私与安全性 auth sheet (Touch ID / password).
+  PENDING: user authenticates → verify /api/permissions all_ok.
+- 85 tests (52 core + 4 SSE + 6 MCP + 11 platform + 12 UI-state), clippy clean.
