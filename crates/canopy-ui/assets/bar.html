@@ -203,7 +203,13 @@ function render() {
     sub.classList.remove('hidden');
     sub.className = 'sub';
     $('subStep').textContent = canopyT('🎙 MIC');
-    $('subText').textContent = canopyT('Listening… ') + ((S.voice && S.voice.seconds) || 8) + canopyT('s — speak now');
+    var vp = (S.voice && S.voice.partial) || '';
+    if (vp) {
+      $('goal').value = vp;
+      $('subText').textContent = vp;
+    } else {
+      $('subText').textContent = canopyT('Listening… ') + ((S.voice && S.voice.seconds) || 8) + canopyT('s — speak now');
+    }
   } else if (voiceError) {
     sub.classList.remove('hidden');
     sub.className = 'sub err';

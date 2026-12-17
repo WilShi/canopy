@@ -90,7 +90,7 @@ impl Default for VoiceSettings {
             speak: true,
             api: "transcribe".to_string(),
             language: String::new(),
-            auto_send: false,
+            auto_send: true,
             silence_ms: 1200,
         }
     }
@@ -381,7 +381,7 @@ mod tests {
         assert_eq!(c.self_knowledge, "auto");
         assert_eq!(c.voice.api, "transcribe");
         assert_eq!(c.voice.seconds, 8);
-        assert!(!c.voice.auto_send);
+        assert!(c.voice.auto_send);
         assert_eq!(c.voice.silence_ms, 1200);
         assert!(c.pointer_interrupt);
         assert!(c.voice.speak);

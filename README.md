@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-70%20offline-informational.svg)](#verification)
+[![Tests](https://img.shields.io/badge/tests-73%20offline-informational.svg)](#verification)
 
 **Screenshot → plan → act → screenshot**, in a loop. Simple commands never touch a model. Risky actions go through a deterministic gate. Everything streams, so the first click fires while the model is still writing the second command.
 
@@ -30,6 +30,8 @@
 > **New in 0.2.1** — the model now knows Canopy's own settings, commands and shortcuts (ask it how to change the model), and the bar fixes the UX issues from a live trial: focus returns to the input after a task, the first click after switching apps is no longer swallowed, the watch pane refreshes its screenshot, and missing API keys show a hint.
 >
 > **New in 0.2.2** — latency knobs you can tune: `model.thinking` (default `low`), `screenshot_width` (default 1024), `model.max_tokens` 512, self-knowledge only when relevant, tighter output guidance, more fast-path shortcuts — full [configuration reference](docs/configuration.md).
+>
+> **New in 0.10.0** — usability pass: **streaming voice** (live partial transcript in the bar while you speak, then the final text fills the input), **`voice.auto_send` now defaults to true** (speak → it runs), **persistent history** (`history.jsonl` survives restarts; the dashboard restores recent tasks; `canopy history` lists them), and a prompt rule for questions/chat (`done <answer>` without clicking).
 >
 > **New in 0.9.0** — effect pass after studying MiniSkydive: the last 2 history steps now carry **their screenshots** in the prompt (`history_images`, default 2) so the model can compare before/after; the **reflection judge (decider) is on by default**; `screenshot_width` is back to **1024** (720 still works — set it for speed); prompt rules now tell the model to read where a click actually landed.
 >
@@ -170,7 +172,7 @@ The page has no external assets and talks to the same localhost API (`GET /api/c
 
 `canopy ui` has a **🎤 button** in the bar (and a global **⌥⇧Space** shortcut): it records one clip,
 transcribes it with the speech-to-text model you configure, puts the text into the goal box, and —
-if you set `voice.auto_send = true` — runs it straight away. `canopy talk` is the same pipeline as a
+— it runs straight away (`voice.auto_send`, true by default). `canopy talk` is the same pipeline as a
 terminal loop.
 
 Speech-to-text is configured separately from the planner model:
@@ -183,7 +185,7 @@ base_url = "https://api.openai.com/v1"
 api_key = ""              # falls back to the planner key when empty
 language = "zh"           # optional ISO 639-1 hint; empty = auto-detect
 seconds = 8               # clip length
-auto_send = false         # true = run the transcript immediately
+auto_send = true          # run the transcript immediately (default since 0.10.0)
 speak = true              # speak the task summary aloud when a task finishes
 record_command = ""       # custom recorder, %s = output path. Empty = ffmpeg avfoundation
 ```
@@ -269,6 +271,17 @@ Global flags: `--model`, `--base-url`, `--policy dry_run|review|auto`, `--max-st
 
 `canopy run --show-stream` also prints each plan line, the gate decision and each observation
 (that is what the screenshot above shows).
+
+## History
+
+Every finished task is appended to `history.jsonl` next to `config.toml`
+(`~/Library/Application Support/canopy/history.jsonl` on macOS). Restart the UI and the dashboard's
+RECENT list still shows them. In the terminal:
+
+```bash
+canopy history            # last 15 tasks (newest first)
+canopy history --limit 50
+```
 
 ## Configuration
 

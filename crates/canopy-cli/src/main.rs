@@ -90,6 +90,12 @@ enum Cmd {
         #[arg(long)]
         once: bool,
     },
+    /// Show recent tasks saved across restarts (history.jsonl).
+    History {
+        /// How many entries to show (newest first).
+        #[arg(long, default_value_t = 15)]
+        limit: usize,
+    },
     /// Start the MCP server on stdin/stdout.
     Mcp,
     /// Open the desktop UI: live screen, activity feed, confirmations.
@@ -181,6 +187,7 @@ fn main() {
         Cmd::Observe { out, json } => cmd_observe(&cfg, out.as_deref(), *json),
         Cmd::Act { commands } => cmd_act(&cfg, commands),
         Cmd::Talk { seconds, once } => cmd_talk(&cfg, *seconds, *once),
+        Cmd::History { limit } => cmd_history(*limit),
         Cmd::Mcp => cmd_mcp(&cfg),
         Cmd::Ui {
             port,
@@ -210,6 +217,47 @@ fn main() {
         eprintln!("canopy: {e:#}");
         std::process::exit(1);
     }
+}
+
+fn cmd_history(limit: usize) -> Result<()> {
+    let dir = Config::config_path()
+        .parent()
+        .map(|p| p.to_path_buf())
+        .ok_or_else(|| anyhow!("cannot locate the config directory"))?;
+    let path = dir.join("history.jsonl");
+    let text = std::fs::read_to_string(&path)
+        .with_context(|| format!("no history yet at {}", path.display()))?;
+    let mut seen = std::collections::HashSet::new();
+    let rows: Vec<serde_json::Value> = text
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .rev()
+        .filter(|v| {
+            v.get("id")
+                .and_then(|x| x.as_str())
+                .map(|id| seen.insert(id.to_string()))
+                .unwrap_or(false)
+        })
+        .take(limit)
+        .collect();
+    if rows.is_empty() {
+        println!("no history yet ({})", path.display());
+        return Ok(());
+    }
+    for v in &rows {
+        let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("");
+        println!(
+            "{}  {}  {:<8}  {}",
+            s("id"),
+            s("created_at"),
+            s("status"),
+            s("goal")
+        );
+        if !s("summary").is_empty() {
+            println!("       {}", s("summary"));
+        }
+    }
+    Ok(())
 }
 
 fn cmd_providers() -> Result<()> {
@@ -557,6 +605,7 @@ fn cmd_talk(cfg: &Config, seconds: u32, once: bool) -> Result<()> {
 fn cmd_ui(cfg: &Config, port: u16, no_open: bool, dashboard: bool) -> Result<()> {
     let platform: Arc<dyn Platform> = Arc::new(platform_for(cfg));
     let state = canopy_ui::UiState::new(cfg.clone(), platform);
+    state.restore_history();
     // One look at the screen so the window opens with a live preview.
     let _ = state.observe_now();
 

@@ -569,3 +569,28 @@ follows the border radius.
   window while the run was in flight (the model correctly reported the screen no longer showed
   the sandbox); not a product failure. First E2E passed.
 - 70 tests (45 core + 4 SSE + 6 MCP + 6 platform + 9 UI-state); clippy clean.
+
+
+---
+
+## 21. Usability pass: streaming voice, auto-send, persistent history (0.10.0)
+
+- **Streaming voice**: `voice::listen_streaming` — ffmpeg raw PCM (stdout) → 100 ms chunks →
+  energy VAD (-42 dBFS) → partial ASR every ~300 ms → `on_partial` → final transcript after
+  `silence_ms` / `voice.seconds`. State snapshot has `voice.partial`; the bar writes the partial
+  into the `#goal` input while recording and shows it in the sub line.
+  - E2E with `CANOPY_VOICE_INPUT_FILE=/tmp/canopy_voice_test.wav` (2.56 s speech from `say`):
+    partials at 0.5 s "Please click." → 1.2 s "Please click the green run." → 2.2 s
+    "Please click the green run sandbox check." → final "Please click the green run sandbox check
+    button." ✓
+  - unit tests: WAV header, RMS dBFS levels.
+- **auto_send default true**: voice transcript now runs immediately (voice → action).
+- **Persistent history**: `history.jsonl` next to config.toml; `finish_task` appends;
+  `UiState::restore_history` on UI start; `canopy history` CLI; dedupe by id.
+  - E2E: fast-path task → history.jsonl line -> restart UI -> tasks t1/t2 restored ✓.
+  - Bug found & fixed: unit tests called finish_task → wrote "g" records to the real history
+    file (and concurrent writes interleaved). Fixed with `cfg!(test)` guard + write mutex;
+    file cleaned; dedupe keeps last record per id.
+  - `canopy history --limit 5` prints id/time/status/goal/summary ✓.
+- **Prompt**: questions/chat answered with `done <answer>` without clicking.
+- 73 tests (47 core + 4 SSE + 6 MCP + 6 platform + 10 UI-state); clippy clean.

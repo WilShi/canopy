@@ -5,7 +5,7 @@
 [![CI](https://github.com/WilShi/canopy/actions/workflows/ci.yml/badge.svg)](https://github.com/WilShi/canopy/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](Cargo.toml)
-[![Tests](https://img.shields.io/badge/tests-70%20offline-informational.svg)](#验证)
+[![Tests](https://img.shields.io/badge/tests-73%20offline-informational.svg)](#验证)
 
 **截图 → 规划 → 执行 → 再截图**，一轮一轮来。简单命令完全不经过模型；有风险的动作要过一道确定性闸门。全程流式：模型还在写第二行，第一个点击就已经落下去了。
 
@@ -30,6 +30,8 @@
 > **0.2.1 新增** —— 模型现在知道 Canopy 自己的设置、命令和快捷键（可以问它怎么改模型）；浮条修了实测里发现的交互问题：任务完成后焦点回到输入框、切过 App 后第一次点击不再被吞、watch 面板截图会刷新、没配 API key 会有提示。
 >
 > **0.2.2 新增** —— 一堆可调的延迟/成本开关：`model.thinking`（默认 `low`）、`screenshot_width`（默认 1024）、`model.max_tokens` 512、self-knowledge 只在相关时注入、更紧的输出约束、更多 fast path；完整[配置参考](docs/configuration.md)。
+>
+> **0.10.0 新增** —— 体验补强：**流式语音**（说话时浮条输入框里实时出 partial 转录，说完填最终文本），**`voice.auto_send` 默认改为 true**（说完就跑），**持久化历史**（`history.jsonl` 重启不丢，dashboard 恢复最近任务，`canopy history` 可查），以及对问题/闲聊的 prompt 规则（直接 `done <回答>`，不乱点）。
 >
 > **0.9.0 新增** —— 对标 MiniSkydive 后的「效果」补强：最近 2 步历史现在会**带上当时的截图**（`history_images`，默认 2），模型可对比动作前后；**反思裁判（decider）默认开启**；`screenshot_width` 回到默认 **1024**（要快可设 720）；prompt 补上「看落点 / 对比旧图」规则。
 >
@@ -155,7 +157,7 @@ key 不会被复制到磁盘。页面无外部资源，走的是同一个 localh
 ## 语音输入
 
 `canopy ui` 的浮条里有一个 **🎤 按钮**（全局快捷键 **⌥⇧Space**）：录一段 → 用你配置的语音识别模型
-转写成文字 → 填进目标框；设 `voice.auto_send = true` 则直接开跑。`canopy talk` 是同一套流程的终端循环。
+转写成文字 → 填进目标框 → 直接开跑（`voice.auto_send`，默认 true）。说话时输入框会实时显示 partial 转录。`canopy talk` 是同一套流程的终端循环。
 
 语音识别模型和规划模型分开配置：
 
@@ -167,7 +169,7 @@ base_url = "https://api.openai.com/v1"
 api_key = ""              # 留空则回退到规划模型的 key
 language = "zh"           # 可选 ISO 639-1 提示；留空 = 自动检测
 seconds = 8               # 录音时长
-auto_send = false         # true = 转写完立即执行
+auto_send = true          # 转写完立即执行（0.10.0 起默认）
 record_command = ""       # 自定义录音命令，%s = 输出路径；留空 = ffmpeg avfoundation
 ```
 
@@ -247,6 +249,16 @@ export CANOPY_BASE_URL=https://api.openai.com/v1  # 或 DashScope / OpenRouter /
 `--thinking auto|off|low|high|xhigh`、`--screenshot-width N`、`--ax`（辅助功能元素树）、`--decider`（决策模型）、`--config PATH`。
 
 `canopy run --show-stream` 会打印每一行计划、闸门判定和每次观察 —— 就是上面那张截图的样子。
+
+## 历史
+
+每个完成的任务都会追加到 `config.toml` 旁边的 `history.jsonl`（macOS 上是
+`~/Library/Application Support/canopy/history.jsonl`）。重启 UI 后 dashboard 的 RECENT 仍然能看到。终端里：
+
+```bash
+canopy history            # 最近 15 条（最新在前）
+canopy history --limit 50
+```
 
 ## 配置
 

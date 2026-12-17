@@ -149,8 +149,105 @@ pub struct UiState {
     pub current: Mutex<Option<String>>,
     pub confirm: Arc<ConfirmSlot>,
     pub cancel: CancelFlag,
+    /// Live partial transcript while a streaming voice clip is being recorded.
+    pub voice_partial: Mutex<Option<String>>,
     task_seq: AtomicU64,
     port: AtomicU16,
+}
+
+/// Where finished tasks are appended (next to config.toml).
+fn history_path() -> Option<std::path::PathBuf> {
+    Config::config_path()
+        .parent()
+        .map(|p| p.join("history.jsonl"))
+}
+
+fn parse_history(text: &str) -> (Vec<UiTask>, u64) {
+    let mut out = Vec::new();
+    let mut max_seq = 0u64;
+    for line in text.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        let Some(id) = v.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        if let Some(n) = id.strip_prefix('t').and_then(|x| x.parse::<u64>().ok()) {
+            max_seq = max_seq.max(n);
+        }
+        out.push(UiTask {
+            id: id.to_string(),
+            goal: v
+                .get("goal")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            status: v
+                .get("status")
+                .and_then(Value::as_str)
+                .unwrap_or("done")
+                .to_string(),
+            summary: v
+                .get("summary")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            steps: v.get("steps").and_then(Value::as_u64).unwrap_or(0) as u32,
+            executed: v.get("executed").and_then(Value::as_u64).unwrap_or(0) as usize,
+            created_at: v
+                .get("created_at")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            started_ms: v.get("started_ms").and_then(Value::as_u64).unwrap_or(0),
+            ended_ms: v.get("ended_ms").and_then(Value::as_u64),
+            events: Vec::new(),
+            confirm: None,
+        });
+    }
+    // Same id may appear more than once (retry/duplicate write): keep the last.
+    let mut last_idx: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for (i, t) in out.iter().enumerate() {
+        last_idx.insert(t.id.clone(), i);
+    }
+    out = out
+        .into_iter()
+        .enumerate()
+        .filter(|(i, t)| last_idx.get(&t.id) == Some(i))
+        .map(|(_, t)| t)
+        .collect();
+    let keep = out.len().saturating_sub(24);
+    out.drain(0..keep);
+    (out, max_seq)
+}
+
+fn history_line(t: &UiTask) -> Value {
+    json!({
+        "id": t.id,
+        "goal": t.goal,
+        "status": t.status,
+        "summary": t.summary,
+        "steps": t.steps,
+        "executed": t.executed,
+        "created_at": t.created_at,
+        "started_ms": t.started_ms,
+        "ended_ms": t.ended_ms,
+    })
+}
+
+static HISTORY_LOCK: Mutex<()> = Mutex::new(());
+
+fn append_history(rec: &Value) {
+    let Some(path) = history_path() else { return };
+    let _guard = HISTORY_LOCK.lock().unwrap();
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
+        use std::io::Write;
+        let _ = writeln!(f, "{rec}");
+    }
 }
 
 impl UiState {
@@ -165,6 +262,7 @@ impl UiState {
             current: Mutex::new(None),
             confirm: Arc::new(ConfirmSlot::new()),
             cancel: CancelFlag::new(),
+            voice_partial: Mutex::new(None),
             task_seq: AtomicU64::new(0),
             port: AtomicU16::new(8796),
         })
@@ -173,6 +271,23 @@ impl UiState {
     /// Snapshot of the current config.
     pub fn cfg(&self) -> Config {
         self.cfg.read().unwrap().clone()
+    }
+
+    /// Load finished tasks from the previous session (history.jsonl).
+    pub fn restore_history(&self) {
+        let Some(path) = history_path() else { return };
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return;
+        };
+        let (tasks, max_seq) = parse_history(&text);
+        if tasks.is_empty() {
+            return;
+        }
+        let mut cur = self.tasks.lock().unwrap();
+        if cur.is_empty() {
+            *cur = tasks;
+            self.task_seq.store(max_seq, Ordering::SeqCst);
+        }
     }
 
     pub fn set_port(&self, port: u16) {
@@ -424,6 +539,7 @@ impl UiState {
 
     fn finish_task(&self, id: &str, outcome: anyhow::Result<canopy_core::TaskReport>) {
         let mut speech: Option<String> = None;
+        let mut hist_rec: Option<Value> = None;
         {
             let mut tasks = self.tasks.lock().unwrap();
             if let Some(t) = tasks.iter_mut().find(|t| t.id == id) {
@@ -451,6 +567,12 @@ impl UiState {
                         speech = Some(t.summary.clone());
                     }
                 }
+                hist_rec = Some(history_line(t));
+            }
+        }
+        if let Some(rec) = hist_rec {
+            if !cfg!(test) {
+                append_history(&rec);
             }
         }
         self.cancel.reset();
@@ -508,9 +630,15 @@ impl UiState {
     /// The JSON snapshot the browser polls at ~2 Hz.
     /// Record one clip and transcribe it with the configured ASR model
     /// (used by the bar's mic button; blocks this thread while recording).
-    pub fn voice_once(&self) -> std::result::Result<String, String> {
+    pub fn voice_once(self: &Arc<Self>) -> std::result::Result<String, String> {
         let cfg = self.cfg();
-        canopy_core::voice::listen_once(&cfg).map_err(|e| format!("{e:#}"))
+        *self.voice_partial.lock().unwrap() = None;
+        let st = self.clone();
+        let res = canopy_core::voice::listen_streaming(&cfg, |partial| {
+            *st.voice_partial.lock().unwrap() = Some(partial.to_string());
+        });
+        *self.voice_partial.lock().unwrap() = None;
+        res.map_err(|e| format!("{e:#}"))
     }
 
     pub fn snapshot(&self) -> Value {
@@ -569,6 +697,7 @@ impl UiState {
                 "language": cfg.voice.language,
                 "auto_send": cfg.voice.auto_send,
                 "speak": cfg.voice.speak,
+                "partial": *self.voice_partial.lock().unwrap(),
             }),
             "platform": self.platform.name(),
             "screen": screen_json,
@@ -936,6 +1065,35 @@ mod config_patch_tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         spy.spoken.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn history_jsonl_round_trips_and_ignores_garbage() {
+        let mut t = task_with_id("t7");
+        t.goal = "do the thing".into();
+        t.status = "done".into();
+        t.summary = "all done".into();
+        t.steps = 2;
+        t.executed = 3;
+        t.started_ms = 1000;
+        t.ended_ms = Some(1500);
+        let mut t2 = t.clone();
+        t2.id = "t9".into();
+        t2.goal = "second thing".into();
+        let line = history_line(&t).to_string();
+        let line2 = history_line(&t2).to_string();
+        let (parsed, max_seq) = parse_history(&format!("{line}\nnot json\n{line2}\n"));
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(max_seq, 9);
+        assert_eq!(parsed[0].goal, "do the thing");
+        assert_eq!(parsed[0].status, "done");
+        assert_eq!(parsed[0].steps, 2);
+        assert_eq!(parsed[0].executed, 3);
+        assert_eq!(parsed[0].ended_ms, Some(1500));
+        assert!(parsed[0].events.is_empty());
+        // the same id twice is deduped to its last record
+        let (deduped, _) = parse_history(&format!("{line}\n{line}\n"));
+        assert_eq!(deduped.len(), 1);
     }
 
     #[test]

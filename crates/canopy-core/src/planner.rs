@@ -51,6 +51,7 @@ Rules:
 - If the target is not visible, scroll, wait, or open the app first, then stop and let the next screenshot come back.
 - Prefer 1-3 command lines per reply; use up to 8 only when the whole sequence is predictable, then stop. A new screenshot is sent after your reply.
 - When the goal is complete, reply with exactly one line: done <summary> (a short sentence, at most ~15 words).
+- If the goal is a question or a chat message that needs no screen action, answer it directly: reply with exactly one line done <your answer>.
 - When it cannot be done, reply with: fail <reason>.
 - Never write commentary. Never explain. Only commands.
 "#,

@@ -76,6 +76,7 @@ hard, ambiguous tasks.
 | `seconds` | `8` | max clip length per turn |
 | `speak` | `true` | speak the task summary aloud with the system voice when a task finishes (voice reply) |
 | `silence_ms` | `1200` | auto-stop the default ffmpeg recorder after this much silence (`0` = always wait `seconds`); uses ffmpeg `silencedetect` and stops the recording gracefully |
+| `auto_send` | `true` | after a voice transcript fills the bar input, run it immediately (default since 0.10.0; set false to only fill the box) |
 | `speak` | `false` | speak status messages |
 
 ## Environment variables
@@ -332,3 +333,20 @@ When `voice.speak` is true (default), a finished task's summary is spoken with t
 `say` on macOS, `spd-say` / `espeak` on Linux, SAPI on Windows. It runs in a background thread so it
 never blocks the next task. Turn it off in **Settings → Voice → Speak the result aloud** or with
 `voice.speak = false` / `CANOPY_VOICE_SPEAK=0`. Cancelled tasks are not spoken.
+
+
+## Streaming voice
+
+The bar's mic button (and ⌥⇧Space) now streams: ffmpeg writes raw 16 kHz mono PCM, Canopy detects
+speech by energy (-42 dBFS), asks the configured ASR model for a partial transcript every ~300 ms
+and writes it straight into the bar's input box; after `silence_ms` of silence (or the
+`voice.seconds` cap) it transcribes the full clip and returns the final text. With
+`voice.auto_send` (default true) the goal then runs immediately. `CANOPY_VOICE_INPUT_FILE` lets
+tests replay a wav file through the exact same pipeline (used for the E2E in verification §21).
+
+## History
+
+Finished tasks are appended to `history.jsonl` next to `config.toml`. The UI restores the last
+24 on startup (deduped by id), and `canopy history [--limit N]` prints them in the terminal.
+
+Tests never write this file (`cfg!(test)` guard).
